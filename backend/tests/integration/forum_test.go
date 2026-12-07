@@ -30,14 +30,49 @@ type replyPage struct {
 func forumUser(t *testing.T, name string) (token, id string) {
 	t.Helper()
 
+	addr := uniqueEmail(t)
 	resp, err := userService.Register(context.Background(), user.RegisterRequest{
-		Name: name, Email: uniqueEmail(t), Password: "correct horse",
+		Name: name, Email: addr, Password: "correct horse",
 	}, "")
 	if err != nil {
 		t.Fatalf("register %s: %v", name, err)
 	}
 
+	// Posting needs a confirmed email: follow the link sign-up sent.
+	if _, err := userService.VerifyEmail(context.Background(), mailbox.waitForLink(t, addr, "Confirm", 1)); err != nil {
+		t.Fatalf("verify %s: %v", name, err)
+	}
+
 	return resp.Token, resp.User.ID.Hex()
+}
+
+func TestForumNeedsConfirmedEmail(t *testing.T) {
+	alice, _ := forumUser(t, "Alice")
+
+	resp := request(t, http.MethodPost, "/api/v1/forum/threads", alice, map[string]string{
+		"category": "sre", "title": "Confirmed users only", "body": "hi",
+	})
+	expectStatus(t, resp, http.StatusCreated, "confirmed user posts")
+	thread := decodeJSON[forum.Thread](t, resp)
+
+	unconfirmed, err := userService.Register(context.Background(), user.RegisterRequest{
+		Name: "Newbie", Email: uniqueEmail(t), Password: "correct horse",
+	}, "")
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/forum/threads"},
+		{http.MethodPost, "/api/v1/forum/threads/" + thread.ID.Hex() + "/replies"},
+		{http.MethodPut, "/api/v1/forum/threads/" + thread.ID.Hex() + "/vote"},
+	} {
+		resp := request(t, tc.method, tc.path, unconfirmed.Token, map[string]string{
+			"category": "sre", "title": "Not yet confirmed", "body": "hi",
+		})
+		resp.Body.Close()
+		expectStatus(t, resp, http.StatusForbidden, "unconfirmed "+tc.method+" "+tc.path)
+	}
 }
 
 func expectStatus(t *testing.T, resp *http.Response, want int, what string) {

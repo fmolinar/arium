@@ -20,6 +20,7 @@ var (
 	ErrEditExpired   = errors.New("edit window has passed")
 	ErrOwnPost       = errors.New("can't vote for your own post")
 	ErrNotDiscussion = errors.New("news discussions can't be edited")
+	ErrUnverified    = errors.New("email address not confirmed")
 )
 
 // Profiles looks up accounts, for author names and for the admin role, which
@@ -512,7 +513,9 @@ func (s *Service) markThreads(ctx context.Context, viewerID string, lists ...[]T
 }
 
 // author returns the viewer as a post author, failing with ErrForbidden when
-// the account no longer exists.
+// the account no longer exists and ErrUnverified until its email address is
+// confirmed. Posting and voting go through here, so an account made with
+// someone else's address, or a throwaway one, can't take part.
 func (s *Service) author(ctx context.Context, viewerID string) (*Author, error) {
 	u, err := s.profiles.Profile(ctx, viewerID)
 	if err != nil {
@@ -520,6 +523,9 @@ func (s *Service) author(ctx context.Context, viewerID string) (*Author, error) 
 			return nil, ErrForbidden
 		}
 		return nil, err
+	}
+	if !u.EmailVerified {
+		return nil, ErrUnverified
 	}
 
 	return &Author{ID: u.ID.Hex(), Name: u.Name}, nil

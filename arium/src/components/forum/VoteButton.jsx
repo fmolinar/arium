@@ -2,16 +2,25 @@ import { useState } from 'react'
 import { vote } from '../../api/forum'
 import { useAuth } from '../../auth/useAuth'
 
-// VoteButton shows a post's score and toggles the viewer's upvote. Signed-out
-// visitors and authors see the score but can't vote.
+// VoteButton shows a post's score and toggles the viewer's upvote. Visitors,
+// users who haven't confirmed their email, and authors see the score but
+// can't vote.
 export default function VoteButton({ kind, post, onError }) {
   const { token, user } = useAuth()
   const [state, setState] = useState({ score: post.score, voted: post.voted })
   const [busy, setBusy] = useState(false)
 
   const own = user && post.author?.id === user.id
-  const disabled = !user || own || post.deleted || busy
-  const title = !user ? 'Sign in to vote' : own ? "You can't vote for your own post" : state.voted ? 'Remove your vote' : 'Upvote'
+  const disabled = !user?.emailVerified || own || post.deleted || busy
+  const title = !user
+    ? 'Sign in to vote'
+    : !user.emailVerified
+      ? 'Confirm your email to vote'
+      : own
+        ? "You can't vote for your own post"
+        : state.voted
+          ? 'Remove your vote'
+          : 'Upvote'
 
   async function toggle() {
     const up = !state.voted

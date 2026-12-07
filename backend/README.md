@@ -101,6 +101,7 @@ backend/
 | `PUT`/`DELETE` | `/api/v1/forum/threads/{id}/vote`, `/api/v1/forum/replies/{id}/vote` | Bearer JWT | Upvote or withdraw: `{score, voted}`. Not on your own posts |
 | `PATCH` | `/api/v1/forum/threads/{id}/moderation` | Bearer JWT, admin | Set `pinned` and/or `locked` |
 
+Creating threads and replies, and voting, also need a confirmed email address (`403` until then).
 "optional" means the token is read if present (to fill in each post's `voted`) and ignored if missing or invalid.
 Errors are always `{"error": "<message>"}` with a matching status code.
 

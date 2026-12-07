@@ -140,7 +140,9 @@ doesn't proxy them. The same variables set Grafana's `GF_SERVER_ROOT_URL` and Pr
 
 `internal/forum` (collections `forum_threads`, `forum_replies`, `forum_votes`) serves `/api/v1/forum`. Reads are
 public behind `middleware.OptionalAuth` (a valid token fills in each post's `voted`; a bad one is ignored);
-writes need `middleware.Auth` and are limited per user by `middleware.RateLimitUser`. Categories are
+writes need `middleware.Auth` and are limited per user by `middleware.RateLimitUser`, and posting and voting
+also need `emailVerified` (checked in `Service.author`, 403 `ErrUnverified`; the frontend's `SignInPrompt` says
+so). Categories are
 `news.Topics`. Replies are flat. Thread lists page with a cursor that encodes the sort (`active`/`new`/`top`), so
 a cursor from one sort is rejected by another; pinned threads come separately on the first page. A news
 discussion is a thread with an `article` snapshot and no author, created by `ReplyToArticle` on the first reply

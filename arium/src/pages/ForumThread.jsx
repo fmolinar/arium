@@ -300,7 +300,7 @@ export default function ForumThread() {
 
         {thread.deleted ? null : thread.locked ? (
           <p className="font-mono text-sm text-text">🔒 This thread is locked. No new replies.</p>
-        ) : user ? (
+        ) : user?.emailVerified ? (
           <Composer submitLabel="Reply →" onSubmit={postReply} placeholder="Add to the discussion" />
         ) : (
           <SignInPrompt action="reply" />

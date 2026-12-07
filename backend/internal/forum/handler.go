@@ -278,6 +278,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		response.Error(w, http.StatusNotFound, "not found")
 	case errors.Is(err, ErrForbidden):
 		response.Error(w, http.StatusForbidden, "forbidden")
+	case errors.Is(err, ErrUnverified):
+		response.Error(w, http.StatusForbidden, "confirm your email address to post and vote")
 	case errors.Is(err, ErrLocked):
 		response.Error(w, http.StatusConflict, "thread is locked")
 	case errors.Is(err, ErrEditExpired):

@@ -39,7 +39,7 @@ export default function ForumNewThread() {
       </Link>
       <h1 className="mt-4 text-3xl">New thread</h1>
 
-      {!user ? (
+      {!user?.emailVerified ? (
         <div className="mt-8">
           <SignInPrompt action="start a thread" />
         </div>

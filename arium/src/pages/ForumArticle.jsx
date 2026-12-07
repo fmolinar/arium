@@ -78,7 +78,7 @@ export default function ForumArticle() {
           </p>
         )}
 
-        {user ? (
+        {user?.emailVerified ? (
           <Composer submitLabel="Reply →" onSubmit={postReply} placeholder="What do you make of it?" />
         ) : (
           <SignInPrompt action="start the discussion" />
