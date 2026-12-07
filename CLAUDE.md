@@ -132,12 +132,12 @@ call chain rather than accessed as a global.
 
 ### News collector
 
-`cmd/collector` is a standalone CLI (separate from the API) that ingests DevOps/SRE/GitOps/DevSecOps news and
+`cmd/collector` is a standalone CLI (separate from the API) that ingests DevOps/SRE/GitOps/DevSecOps/Networking news and
 writes it to a directory, meant to be a Docker volume. With `-mongo-uri` (env `MONGO_URI`, set in Compose) each run
 then syncs the stored articles into Mongo's `news` collection, which the API serves from `GET /api/v1/news`.
 
 - Sources live in `internal/collector/<source>/`: `rss` (RSS/Atom feeds via gofeed) and `hackernews` (Algolia
-  HN Search, title keyword queries run at most 4 at a time, ≥20 points, only stories newer than `-since`). The default source list is
+  HN Search, title keyword queries with typo tolerance off (else "bgp" matches "GPU") run at most 4 at a time, ≥20 points, only stories newer than `-since`). The default source list is
   `cmd/collector/sources.json`, embedded with `go:embed`; `-sources` points at a replacement. Each flag also has a
   `COLLECTOR_*` env var.
 - `Collector.Collect` runs every `Source` concurrently, each with its own timeout and with panics recovered, then:
@@ -166,7 +166,7 @@ then syncs the stored articles into Mongo's `news` collection, which the API ser
 - `GET /api/v1/news?tag=&limit=&cursor=` is public, newest first, and pages with an opaque `nextCursor` over
   (`published_at`, `_id`) so ties on publish time don't skip or repeat articles.
 - `collector.Article` uses the same JSON field names as the frontend news items, and tags are the slugs
-  `devops|sre|gitops|devsecops` (`TOPICS` in `arium/src/api/news.js`).
+  `devops|sre|gitops|devsecops|networking` (`TOPICS` in `arium/src/api/news.js`).
 - The frontend calls the API at relative `/api` URLs. `vite` and `vite preview` proxy them to `API_PROXY_TARGET`
   (default `http://localhost:8080`; `http://backend:8080` in Compose), so there's no API URL in the build.
   `NewsHub` pages through `useNews` (server-side tag filter, `nextCursor`), and `NewsTicker` fetches the 5 newest.

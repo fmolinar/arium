@@ -53,7 +53,7 @@ export default function Layout() {
               Privacy
             </NavLink>
           </nav>
-          <span>DevOps · SRE · GitOps · DevSecOps</span>
+          <span>DevOps · SRE · GitOps · DevSecOps · Networking</span>
         </div>
       </footer>
     </div>

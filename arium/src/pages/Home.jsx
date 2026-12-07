@@ -8,7 +8,7 @@ export default function Home() {
 
       <h1 className="max-w-3xl text-4xl leading-tight sm:text-5xl">
         Your unified terminal for{' '}
-        <span className="text-accent">DevOps, SRE, GitOps, and DevSecOps</span> intelligence.
+        <span className="text-accent">DevOps, SRE, GitOps, DevSecOps, and Networking</span> intelligence.
       </h1>
 
       <p className="mt-6 max-w-2xl font-mono text-base text-text">
