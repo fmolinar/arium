@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { fetchCategories, fetchThreads, SORTS } from '../api/forum'
-import { TOPICS } from '../api/news'
+import { CATEGORIES, fetchCategories, fetchThreads, SORTS } from '../api/forum'
 import { useAuth } from '../auth/useAuth'
 import ThreadRow from '../components/forum/ThreadRow'
 import { buttonClass } from '../components/forum/styles'
 import { usePaged } from '../hooks/usePaged'
 
 const PAGE_SIZE = 20
-const VALID_CATEGORIES = new Set(TOPICS.map((t) => t.slug))
+const VALID_CATEGORIES = new Set(CATEGORIES.map((c) => c.slug))
 const VALID_SORTS = new Set(SORTS.map((s) => s.slug))
 
 function pillClass(active) {
@@ -67,7 +66,7 @@ export default function Forum() {
         <button type="button" onClick={() => select({ category: '' })} className={pillClass(!category)}>
           All{total ? ` · ${total}` : ''}
         </button>
-        {TOPICS.map((t) => (
+        {CATEGORIES.map((t) => (
           <button key={t.slug} type="button" onClick={() => select({ category: t.slug })} className={pillClass(category === t.slug)}>
             {t.label}
             {counts[t.slug] ? ` · ${counts[t.slug]}` : ''}

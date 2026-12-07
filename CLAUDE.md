@@ -142,8 +142,8 @@ doesn't proxy them. The same variables set Grafana's `GF_SERVER_ROOT_URL` and Pr
 public behind `middleware.OptionalAuth` (a valid token fills in each post's `voted`; a bad one is ignored);
 writes need `middleware.Auth` and are limited per user by `middleware.RateLimitUser`, and posting and voting
 also need `emailVerified` (checked in `Service.author`, 403 `ErrUnverified`; the frontend's `SignInPrompt` says
-so). Categories are
-`news.Topics`. Replies are flat. Thread lists page with a cursor that encodes the sort (`active`/`new`/`top`), so
+so). Categories are `general` (forum-only, for threads that fit no topic, and for untagged articles' discussions)
+followed by `news.Topics`; the frontend's list is `CATEGORIES` in `api/forum.js`. Replies are flat. Thread lists page with a cursor that encodes the sort (`active`/`new`/`top`), so
 a cursor from one sort is rejected by another; pinned threads come separately on the first page. A news
 discussion is a thread with an `article` snapshot and no author, created by `ReplyToArticle` on the first reply
 (unique index on `article.id`), so it outlives the article's 30-day expiry. Authors edit for `EditWindow`
