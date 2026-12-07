@@ -115,10 +115,13 @@ services:
       start_period: 30s
       retries: 3
 
-  # Cloudflare Tunnel: serves the app on your domain from this machine, with no
-  # open ports or public IP. Only runs with the "tunnel" profile (set
-  # COMPOSE_PROFILES=tunnel in .env). The tunnel and its public hostname
-  # (pointing at http://app:4173) are managed in the Cloudflare dashboard.
+  # Cloudflare Tunnel: serves the app, Grafana and Prometheus on your domain from
+  # this machine, with no open ports or public IP. Only runs with the "tunnel"
+  # profile (set COMPOSE_PROFILES=tunnel in .env). The tunnel and its public
+  # hostnames are managed in the Cloudflare dashboard, pointing at
+  # http://app:4173, http://grafana:3000 and http://prometheus:9090; whichever
+  # of those you route is reachable from the internet. Put Grafana and
+  # Prometheus behind a Cloudflare Access policy: Prometheus has no auth at all.
   # Give it a tunnel of its own: connectors sharing a token are replicas, so
   # this one would also get another project's traffic and fail it. If the
   # machine already runs a tunnel, route the hostname there to port 3000.
@@ -135,6 +138,8 @@ services:
       - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:
       - app
+      - grafana
+      - prometheus
 
   mongo:
     networks:
@@ -191,6 +196,8 @@ services:
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_ANALYTICS_REPORTING_ENABLED=false
       - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/dashboards/api.json
+      # Public URL when served through the Cloudflare tunnel, for redirects and links.
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost:3001}
     depends_on:
       - prometheus
 

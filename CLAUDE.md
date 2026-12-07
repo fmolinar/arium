@@ -207,14 +207,17 @@ and fails if that run fails.
 `.github/workflows/deploy-local.yaml` runs on push to `main` (self-hosted runner): `test` job spins up Mongo,
 runs `gofmt`, `go vet`, `go build`, unit tests, and integration tests against it; `deploy` job (gated on `test`
 passing) rebuilds, checks `prometheus.yml` with `promtool`, redeploys the Docker Compose stack in place, and
-sends Prometheus a `SIGHUP` (its config is bind-mounted, so compose doesn't recreate it on a config-only change). There is no separate frontend CI job yet.
+sends Prometheus a `SIGHUP` once `/-/ready` answers (its config is bind-mounted, so compose doesn't recreate it on a
+config-only change; a SIGHUP during startup kills it, and as a manual stop that skips `restart: unless-stopped`). There is no separate frontend CI job yet.
 
 The workflow runs only on pushes to `main`, so PRs get no CI. `main` requires a code-owner review; the owner merges
 with `gh pr merge --admin` (use `gh api -X PATCH repos/fmolinar/arium/pulls/<n> -f base=main` to retarget a PR,
 since `gh pr edit` fails on a classic-Projects GraphQL error). Both jobs run on the `mac-server` runner (a Mac
 with Docker Desktop), which serves `goarium.com` through a Cloudflare Tunnel shared with another project and run outside this stack,
-routed to host port 3000 (repo variable `PUBLIC_HOSTNAME`). The Compose `cloudflared` service (profile `tunnel`) is
-for a machine with no tunnel of its own; never give it a shared tunnel's token. `vite preview` only answers hosts in
+routed to host port 3000 (repo variable `PUBLIC_HOSTNAME`). The Compose `cloudflared` service (profile `tunnel`)
+needs a tunnel of its own; never give it a shared tunnel's token. On `mac-server` it runs Arium's own tunnel, which
+routes `grafana.goarium.com` and `prometheus.goarium.com` (behind Cloudflare Access) to `grafana:3000` and
+`prometheus:9090`; CI enables the profile only when the `CLOUDFLARE_TUNNEL_TOKEN` secret is set. `vite preview` only answers hosts in
 `ALLOWED_HOSTS`. If that runner is offline, runs sit queued, and a newer push cancels the queued one. As a launchd
 service the runner can't unlock the Keychain, so each job first runs `.github/scripts/docker-config-no-keychain.sh`,
 which points `DOCKER_CONFIG` at a config whose `credsStore` is a stub that never has credentials (with no

@@ -79,9 +79,13 @@ Compose reads `devops/docker/.env`, which is gitignored. Copy [`.env.example`](.
 | `LOG_LEVEL` | backend, collector | `info` | `debug`, `info`, `warn` or `error` |
 | `GRAFANA_ADMIN_PASSWORD` | grafana | `admin` | Password for the `admin` user. Applied when `grafana_data` is first created |
 | `PROMETHEUS_RETENTION` | prometheus | `15d` | How long Prometheus keeps metrics |
+| `GRAFANA_ROOT_URL` | grafana | `http://localhost:3001` | Grafana's public URL behind the tunnel, e.g. `https://grafana.goarium.com` |
+| `COMPOSE_PROFILES` | compose | – | `tunnel` starts the `cloudflared` service |
+| `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | – | Token of a tunnel used only by this stack |
 
-The backend's `ADDRESS` and `FRONTEND_URL` are set in `compose.yaml` itself. In CI the deploy job takes `JWT_SECRET`
-and `MONGO_URI` from the GitHub secrets of the same names.
+The backend's `ADDRESS` and `FRONTEND_URL` are set in `compose.yaml` itself. In CI the deploy job takes `JWT_SECRET`,
+`MONGO_URI`, `GRAFANA_ADMIN_PASSWORD` and `CLOUDFLARE_TUNNEL_TOKEN` from the GitHub secrets of the same names, and
+`GRAFANA_ROOT_URL` from the repo variable. It turns on the `tunnel` profile only when the token secret is set.
 
 ## Commands
 
@@ -111,8 +115,9 @@ collector volume appears as `docker_collector_data`.
 
 ## Caveats
 
-- Grafana's admin password defaults to `admin`. Grafana and Prometheus listen only on 127.0.0.1, but set
-  `GRAFANA_ADMIN_PASSWORD` anyway if the host is shared.
+- Grafana's admin password defaults to `admin`. Grafana and Prometheus publish ports on 127.0.0.1 only, but the
+  `cloudflared` service can route public hostnames to them (`grafana:3000`, `prometheus:9090`). Put those behind a
+  Cloudflare Access policy, since Prometheus has no auth at all, and set `GRAFANA_ADMIN_PASSWORD`.
 - MongoDB has no authentication, so it's published on 127.0.0.1:27017 only, like the API on 127.0.0.1:8080. Only the
   app's port 3000 listens on all interfaces, for the Cloudflare Tunnel connector to reach through `host.docker.internal`.
 - `depends_on: mongo` only orders startup; mongo and backend have no healthcheck. The backend can start before MongoDB accepts
