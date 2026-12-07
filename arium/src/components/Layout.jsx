@@ -23,11 +23,18 @@ function AccountNav() {
   const { user, isAdmin, logout } = useAuth()
   const navigate = useNavigate()
 
+  // Sign-in is switched off in the nav for now: Grafana and Prometheus are
+  // reached at their own hostnames behind Cloudflare Access. /login still works
+  // when typed in directly.
   if (!user) {
     return (
-      <NavLink to="/login" className={accountButton}>
+      <span
+        aria-disabled="true"
+        title="Sign-in isn't available yet"
+        className="cursor-not-allowed rounded border border-border px-3 py-1 font-mono text-xs tracking-wide text-text opacity-40 select-none"
+      >
         LOGIN
-      </NavLink>
+      </span>
     )
   }
 

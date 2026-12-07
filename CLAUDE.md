@@ -112,7 +112,7 @@ the bearer token and injects the user ID/role into the request context, readable
 
 Admins exist only via `cmd/admin` (`user.Service.EnsureAdmin`); registration always assigns `RoleUser`, so the
 role can't be claimed by registering an email first. The frontend keeps `{token, user}` in `localStorage`
-(`arium/src/auth/`), shows `LOGIN`/`[ ADMIN ]`/`LOGOUT` in `Layout`, and `/admin` (`pages/Admin.jsx`) polls
+(`arium/src/auth/`), shows `[ ADMIN ]`/`LOGOUT` in `Layout` (its `LOGIN` is greyed out for now, though `/login` still works), and `/admin` (`pages/Admin.jsx`) polls
 `GET /api/v1/admin/overview` (`middleware.RequireRole(admin)` plus a role re-read from Mongo). The API reads
 Grafana's `/api/search` (anonymous Viewer) and Prometheus' `/api/v1/targets` at `GRAFANA_URL`/`PROMETHEUS_URL` on
 the compose network, so new provisioned dashboards appear without frontend changes, and returns links built
