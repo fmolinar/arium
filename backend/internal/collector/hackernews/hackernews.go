@@ -234,6 +234,9 @@ func (s *Source) searchURL(query string) string {
 	params.Set("query", query)
 	params.Set("tags", "story")
 	params.Set("restrictSearchableAttributes", "title")
+	// Without this, Algolia matches short queries fuzzily: "bgp" hits "GPU"
+	// and "dns" hits "NSA".
+	params.Set("typoTolerance", "false")
 	filters := "points>=" + strconv.Itoa(s.cfg.MinPoints)
 	if s.cfg.MaxAge > 0 {
 		filters += ",created_at_i>" + strconv.FormatInt(s.cfg.Now().Add(-s.cfg.MaxAge).Unix(), 10)

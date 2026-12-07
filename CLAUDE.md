@@ -25,6 +25,8 @@ go test ./...                                          # unit tests (integration
 go test ./... -run TestName                             # single unit test
 go test -tags=integration ./tests/integration/...        # integration tests, needs a reachable MongoDB
 
+go run ./cmd/admin -email you@example.com -name "Name"   # create or promote an admin (prompts for a password)
+
 go run ./cmd/collector -dry-run                          # news collector: fetch live sources, print NDJSON only
 go run ./cmd/collector                                   # run once, write to ./data (gitignored)
 go run ./cmd/collector -schedule 00:00,08:00,16:00       # stay up, run daily at those times (-timezone, -once)
@@ -61,8 +63,11 @@ docker compose up -d --build
 ```
 
 Runs `app` (React, host port 3000 → container 4173), `backend` (Go API, 127.0.0.1:8080), `mongo` (127.0.0.1:27017, no auth),
-`collector`, `prometheus` (127.0.0.1:9090) and `grafana` (127.0.0.1:3001, user `admin`, password
-`GRAFANA_ADMIN_PASSWORD`, default `admin`). `JWT_SECRET` is required — compose refuses to start the backend without it.
+`collector`, `prometheus` (127.0.0.1:9090) and `grafana` (127.0.0.1:3001, anonymous viewers; edit as user
+`admin`, password `GRAFANA_ADMIN_PASSWORD`, default `admin`). From the internet they're reached at their own
+hostnames on the Cloudflare Tunnel behind Cloudflare Access (`GRAFANA_PUBLIC_URL`/`PROMETHEUS_PUBLIC_URL`; setup
+in `devops/docker/README.md`), never through the app. Make a site admin with
+`docker compose exec -it backend ./admin -email ...`. `JWT_SECRET` is required — compose refuses to start the backend without it.
 
 ## Architecture
 
@@ -81,6 +86,9 @@ Each feature (`user`, `news`) follows a fixed layering, all under `internal/<fea
 - `handler.go` — HTTP handlers, translates between DTOs and service calls
 - `routes.go` — mounts the feature's chi sub-router, applies `middleware.Auth` to protected routes only
 
+`admin` (`internal/admin/`) has no repository: its service queries Grafana and Prometheus over HTTP, and it
+reads roles through `user.Service`.
+
 New backend features should follow this same model/repository/service/handler/routes split and be mounted from
 `server.go` the same way `user` is.
 
@@ -88,8 +96,7 @@ New backend features should follow this same model/repository/service/handler/ro
 
 `/terms` and `/privacy` (`arium/src/pages/Terms.jsx`, `Privacy.jsx`, shared layout `components/LegalPage.jsx`) are
 linked from the footer; the operator, contact URL and effective date live in `arium/src/legal/config.js`. The
-Privacy Policy states facts about the stack: no cookies or analytics, self-hosted fonts, `localStorage` only for
-theme/bookmarks, request logs with IP/user agent, account fields, Cloudflare and Atlas as processors, and log
+Privacy Policy states facts about the stack: no analytics, no cookies, self-hosted fonts, `localStorage` only for theme/bookmarks/sign-in session, request logs with IP/user agent, account fields, Cloudflare and Atlas as processors, and log
 rotation (the `x-logging` anchor in `compose.yaml`). Change it, and bump `EFFECTIVE_DATE`, when any of those change.
 
 ### Auth
@@ -101,10 +108,22 @@ in `user/model.go` (emails trimmed and lowercased, password 8–72 bytes). `midd
 the bearer token and injects the user ID/role into the request context, readable via `middleware.UserID(ctx)` /
 `middleware.UserRole(ctx)`.
 
+### Admin and ops console
+
+Admins exist only via `cmd/admin` (`user.Service.EnsureAdmin`); registration always assigns `RoleUser`, so the
+role can't be claimed by registering an email first. The frontend keeps `{token, user}` in `localStorage`
+(`arium/src/auth/`), shows `LOGIN`/`[ ADMIN ]`/`LOGOUT` in `Layout`, and `/admin` (`pages/Admin.jsx`) polls
+`GET /api/v1/admin/overview` (`middleware.RequireRole(admin)` plus a role re-read from Mongo). The API reads
+Grafana's `/api/search` (anonymous Viewer) and Prometheus' `/api/v1/targets` at `GRAFANA_URL`/`PROMETHEUS_URL` on
+the compose network, so new provisioned dashboards appear without frontend changes, and returns links built
+from `GRAFANA_PUBLIC_URL`/`PROMETHEUS_PUBLIC_URL`. Those hostnames are routed by the Cloudflare Tunnel and
+protected by Cloudflare Access, which is the only authentication in front of either tool; the API deliberately
+doesn't proxy them. The same variables set Grafana's `GF_SERVER_ROOT_URL` and Prometheus' `--web.external-url`.
+
 ### Config
 
 `internal/config.Load()` reads env vars once at startup (`ADDRESS`, `FRONTEND_URL`, `MONGO_URI`, `MONGO_DB`,
-`JWT_SECRET`, `METRICS_ADDRESS`) and exits if `JWT_SECRET` is unset. `Config` is passed explicitly through the
+`JWT_SECRET`, `METRICS_ADDRESS`, `GRAFANA_URL`, `PROMETHEUS_URL`, `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL`) and exits if `JWT_SECRET` is unset. `Config` is passed explicitly through the
 call chain rather than accessed as a global.
 
 ### Logging and metrics
@@ -132,12 +151,12 @@ call chain rather than accessed as a global.
 
 ### News collector
 
-`cmd/collector` is a standalone CLI (separate from the API) that ingests DevOps/SRE/GitOps/DevSecOps news and
+`cmd/collector` is a standalone CLI (separate from the API) that ingests DevOps/SRE/GitOps/DevSecOps/Networking news and
 writes it to a directory, meant to be a Docker volume. With `-mongo-uri` (env `MONGO_URI`, set in Compose) each run
 then syncs the stored articles into Mongo's `news` collection, which the API serves from `GET /api/v1/news`.
 
 - Sources live in `internal/collector/<source>/`: `rss` (RSS/Atom feeds via gofeed) and `hackernews` (Algolia
-  HN Search, title keyword queries run at most 4 at a time, ≥20 points, only stories newer than `-since`). The default source list is
+  HN Search, title keyword queries with typo tolerance off (else "bgp" matches "GPU") run at most 4 at a time, ≥20 points, only stories newer than `-since`). The default source list is
   `cmd/collector/sources.json`, embedded with `go:embed`; `-sources` points at a replacement. Each flag also has a
   `COLLECTOR_*` env var.
 - `Collector.Collect` runs every `Source` concurrently, each with its own timeout and with panics recovered, then:
@@ -166,7 +185,7 @@ then syncs the stored articles into Mongo's `news` collection, which the API ser
 - `GET /api/v1/news?tag=&limit=&cursor=` is public, newest first, and pages with an opaque `nextCursor` over
   (`published_at`, `_id`) so ties on publish time don't skip or repeat articles.
 - `collector.Article` uses the same JSON field names as the frontend news items, and tags are the slugs
-  `devops|sre|gitops|devsecops` (`TOPICS` in `arium/src/api/news.js`).
+  `devops|sre|gitops|devsecops|networking` (`TOPICS` in `arium/src/api/news.js`).
 - The frontend calls the API at relative `/api` URLs. `vite` and `vite preview` proxy them to `API_PROXY_TARGET`
   (default `http://localhost:8080`; `http://backend:8080` in Compose), so there's no API URL in the build.
   `NewsHub` pages through `useNews` (server-side tag filter, `nextCursor`), and `NewsTicker` fetches the 5 newest.

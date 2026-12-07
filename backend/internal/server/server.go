@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/middleware"
 	"github.com/fmolinar/arium/backend/internal/news"
@@ -23,14 +24,14 @@ type Server struct {
 }
 
 // New builds the API server. HTTP metrics are recorded with meter.
-func New(cfg config.Config, db *mongo.Client, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler) *Server {
+func New(cfg config.Config, db *mongo.Client, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler) *Server {
 	server := &Server{
 		db: db,
 	}
 
 	server.httpServer = &http.Server{
 		Addr:              cfg.Address,
-		Handler:           server.routes(cfg, meter, userHandler, newsHandler),
+		Handler:           server.routes(cfg, meter, userHandler, newsHandler, adminHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -40,7 +41,7 @@ func New(cfg config.Config, db *mongo.Client, meter metric.Meter, userHandler *u
 	return server
 }
 
-func (s *Server) routes(cfg config.Config, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler) http.Handler {
+func (s *Server) routes(cfg config.Config, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler) http.Handler {
 	router := chi.NewRouter()
 
 	router.Use(middleware.Logging)
@@ -56,6 +57,7 @@ func (s *Server) routes(cfg config.Config, meter metric.Meter, userHandler *user
 	router.Route("/api/v1", func(router chi.Router) {
 		router.Mount("/users", user.Routes(userHandler, cfg))
 		router.Mount("/news", news.Routes(newsHandler))
+		router.Mount("/admin", admin.Routes(adminHandler, cfg))
 	})
 
 	return router

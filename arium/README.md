@@ -1,6 +1,6 @@
 # Frontend (`arium/`)
 
-The React single-page app for Arium: a news hub for DevOps, SRE, GitOps and DevSecOps, with a forum to come.
+The React single-page app for Arium: a news hub for DevOps, SRE, GitOps, DevSecOps and Networking, with a forum to come.
 News comes from the API's `GET /api/v1/news`, which serves the articles gathered by the
 [news collector](../backend#news-collector).
 
@@ -75,7 +75,7 @@ flowchart TB
 - **Routing:** every page renders inside `Layout` through a nested route, so the header and footer stay mounted
   while the `<Outlet/>` changes.
 - **News Hub:** `useNews` fetches stories newest first, 6 per request, filtered by topic tag (`devops`, `sre`,
-  `gitops`, `devsecops`) on the server. An `IntersectionObserver` on a sentinel element requests the next page
+  `gitops`, `devsecops`, `networking`) on the server. An `IntersectionObserver` on a sentinel element requests the next page
   with the API's `nextCursor` when you scroll near the bottom. Changing the filter starts over from the first page
   and aborts any request still in flight. A failed request shows a retry button.
 - **Ticker:** fetches the 5 newest stories once on mount, and shows a static line while loading or if the API is

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/database"
 	"github.com/fmolinar/arium/backend/internal/logging"
@@ -57,7 +58,15 @@ func main() {
 		logging.Fatal("ensure user indexes", "error", err)
 	}
 
-	userHandler := user.NewHandler(user.NewService(userRepo, cfg))
+	userService := user.NewService(userRepo, cfg)
+	userHandler := user.NewHandler(userService)
+
+	adminService, err := admin.NewService(cfg)
+	if err != nil {
+		logging.Fatal("set up admin overview", "error", err)
+	}
+
+	adminHandler := admin.NewHandler(adminService, userService)
 
 	newsRepo := news.NewRepository(db.Database(cfg.MongoDatabase))
 	if err := newsRepo.EnsureIndexes(ctx); err != nil {
@@ -66,7 +75,7 @@ func main() {
 
 	newsHandler := news.NewHandler(news.NewService(newsRepo))
 
-	app := server.New(cfg, db, metrics.Meter("github.com/fmolinar/arium/backend/internal/server"), userHandler, newsHandler)
+	app := server.New(cfg, db, metrics.Meter("github.com/fmolinar/arium/backend/internal/server"), userHandler, newsHandler, adminHandler)
 
 	go func() {
 		slog.Info("API listening", "address", cfg.Address)

@@ -6,6 +6,8 @@ import Forum from './pages/Forum'
 import About from './pages/About'
 import Terms from './pages/Terms'
 import Privacy from './pages/Privacy'
+import Login from './pages/Login'
+import Admin from './pages/Admin'
 
 function App() {
   return (
@@ -17,6 +19,8 @@ function App() {
         <Route path="about" element={<About />} />
         <Route path="terms" element={<Terms />} />
         <Route path="privacy" element={<Privacy />} />
+        <Route path="login" element={<Login />} />
+        <Route path="admin" element={<Admin />} />
       </Route>
     </Routes>
   )

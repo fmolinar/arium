@@ -12,7 +12,7 @@ const SECTIONS = [
           'No ads, no analytics or tracking scripts, and no cookies.',
           'Our servers log basic request details (such as your IP address) to keep the site running and secure.',
           'If you create an account, we store your name, email address and a hashed password.',
-          'Your theme and bookmarks stay in your own browser.',
+          'Your theme, bookmarks and sign-in token stay in your own browser.',
           'We don’t sell or share your data for marketing.',
         ]}
       />
@@ -49,8 +49,9 @@ const SECTIONS = [
           <span className="text-text-h">Account data.</span> If you register, we store your name,
           email address, a one-way bcrypt hash of your password (never the password itself), your
           role, and when the account was created and updated. We use them to sign you in and run
-          your account. Signing in gives you a token that expires after 24 hours. We don&apos;t
-          send marketing email.
+          your account. Signing in gives you a token that expires after 24 hours, which your browser
+          keeps in local storage until you sign out or it expires. We don&apos;t send marketing
+          email.
         </p>
         <p>
           <span className="text-text-h">News content.</span> The news feed is built from public
@@ -65,9 +66,11 @@ const SECTIONS = [
     body: (
       <p>
         We don&apos;t set cookies. The site saves your light/dark theme choice and your bookmarked
-        articles in your browser&apos;s local storage, so they&apos;re never sent to us. Clearing
-        your browser&apos;s site data removes them. Fonts are served from our own server, so
-        loading the site doesn&apos;t contact a font provider.
+        articles in your browser&apos;s local storage, so they&apos;re never sent to us. If you sign
+        in, your sign-in token and basic profile (name, email, role) are kept there too, and the
+        token is sent with your account requests. Signing out or clearing your browser&apos;s site
+        data removes them. Fonts are served from our own server, so loading the site doesn&apos;t
+        contact a font provider.
       </p>
     ),
   },
@@ -132,8 +135,7 @@ const SECTIONS = [
     body: (
       <p>
         Passwords are stored only as bcrypt hashes, traffic to the site is encrypted with HTTPS,
-        and internal services such as the database and metrics aren&apos;t exposed through the
-        public site. No system is perfectly secure, so we can&apos;t guarantee absolute security.
+        internal services such as the database and metrics aren&apos;t exposed through the public site. No system is perfectly secure, so we can&apos;t guarantee absolute security.
       </p>
     ),
   },

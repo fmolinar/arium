@@ -81,6 +81,38 @@ func (s *Service) UpdateProfile(ctx context.Context, id string, req UpdateProfil
 	return s.repo.FindByID(ctx, oid)
 }
 
+// EnsureAdmin gives the account with req.Email the admin role, creating it
+// from req if there is none (req.Password is ignored for an existing
+// account). It reports whether it created the account. Only the admin CLI
+// calls it: registration over the API always creates plain users.
+func (s *Service) EnsureAdmin(ctx context.Context, req RegisterRequest) (created bool, err error) {
+	req.normalize()
+
+	u, err := s.repo.FindByEmail(ctx, req.Email)
+	if err == nil {
+		return false, s.repo.SetRole(ctx, u.ID, RoleAdmin)
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return false, err
+	}
+
+	if msg := req.validate(); msg != "" {
+		return false, errors.New(msg)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return false, err
+	}
+
+	return true, s.repo.Create(ctx, &User{
+		Name:         req.Name,
+		Email:        req.Email,
+		PasswordHash: string(hash),
+		Role:         RoleAdmin,
+	})
+}
+
 func (s *Service) authResponse(u *User) (*AuthResponse, error) {
 	token, err := middleware.NewToken(s.cfg, u.ID.Hex(), u.Role)
 	if err != nil {

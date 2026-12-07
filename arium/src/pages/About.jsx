@@ -9,7 +9,7 @@ export default function About() {
           <h2 className="mb-2 text-base text-text-h">Mission</h2>
           <p>
             arium is one feed for the news, incidents, and discussions that matter to
-            infrastructure engineers — DevOps, SRE, GitOps, and DevSecOps in a single place,
+            infrastructure engineers — DevOps, SRE, GitOps, DevSecOps, and Networking in a single place,
             instead of a dozen scattered blogs, subreddits, and mailing lists.
           </p>
         </div>

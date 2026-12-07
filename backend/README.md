@@ -6,7 +6,7 @@ This directory holds the Go code for Arium. It builds two independent programs f
 | Program | Entry point | What it does |
 |---|---|---|
 | **API** | `cmd/api` | HTTP JSON API: health check, user registration/login (JWT) and profile, and the news feed. Stores users and news in MongoDB. |
-| **News collector** | `cmd/collector` | Pulls DevOps/SRE/GitOps/DevSecOps news from RSS/Atom feeds and Hacker News three times a day, keeps 30 days of deduplicated articles on a volume, and syncs them into MongoDB. |
+| **News collector** | `cmd/collector` | Pulls DevOps/SRE/GitOps/DevSecOps/Networking news from RSS/Atom feeds and Hacker News three times a day, keeps 30 days of deduplicated articles on a volume, and syncs them into MongoDB. |
 
 The two never call each other: the collector writes articles to its volume and syncs them into MongoDB, and the
 API reads them from there.
@@ -16,7 +16,7 @@ flowchart LR
     browser["Browser<br/>React app"] -- "HTTPS / JSON<br/>Bearer JWT" --> api["API<br/>cmd/api"]
     api -- "users · news collections" --> mongo[("MongoDB")]
 
-    feeds["RSS / Atom feeds<br/>9 blogs"] --> collector["News collector<br/>cmd/collector"]
+    feeds["RSS / Atom feeds<br/>13 blogs"] --> collector["News collector<br/>cmd/collector"]
     hn["Hacker News<br/>Algolia search API"] --> collector
     collector --> volume[("collector_data volume<br/>raw · articles · state · runs")]
 
@@ -43,6 +43,7 @@ flowchart LR
 backend/
 ├── cmd/
 │   ├── api/main.go             # API entry point: config → Mongo → repositories/services/handlers → server
+│   ├── admin/main.go           # Creates an admin account, or promotes an existing one
 │   └── collector/
 │       ├── main.go             # Collector CLI: flags, run-once or schedule mode
 │       ├── config.go           # Loads and validates sources.json
@@ -58,6 +59,7 @@ backend/
 │   ├── telemetry/              # OpenTelemetry meter provider + Prometheus /metrics listener
 │   ├── server/                 # chi router, global middleware, /health, HTTP server
 │   ├── user/                   # User feature: model → repository → service → handler → routes
+│   ├── admin/                  # Admin overview: Grafana dashboards and Prometheus targets
 │   ├── news/                   # News feed: same layering; also the Mongo import used by the collector
 │   └── collector/              # News pipeline: collect, normalize, tag, deduplicate, store, prune, schedule
 │       ├── rss/                # RSS/Atom source
@@ -78,7 +80,8 @@ backend/
 | `POST` | `/api/v1/users/login` | – | Check credentials and return `{token, user}` |
 | `GET` | `/api/v1/users/me` | Bearer JWT | Current user's profile |
 | `PATCH` | `/api/v1/users/me` | Bearer JWT | Update the current user's `name` |
-| `GET` | `/api/v1/news` | – | News, newest first: `{items, nextCursor}`. Query: `tag` (`devops`/`sre`/`gitops`/`devsecops`), `limit` (1–100, default 20), `cursor` (a previous `nextCursor`) |
+| `GET` | `/api/v1/admin/overview` | Bearer JWT, admin | `{grafana?: {url, dashboards, error?}, prometheus?: {url, targets, error?}}`, read from `GRAFANA_URL` / `PROMETHEUS_URL`. A tool is absent when unconfigured, and `error` is set when it's unreachable |
+| `GET` | `/api/v1/news` | – | News, newest first: `{items, nextCursor}`. Query: `tag` (`devops`/`sre`/`gitops`/`devsecops`/`networking`), `limit` (1–100, default 20), `cursor` (a previous `nextCursor`) |
 
 Errors are always `{"error": "<message>"}` with a matching status code.
 
@@ -139,6 +142,13 @@ sequenceDiagram
 
 - **Auth uses JWT, not sessions.** The API stays stateless: tokens are HS256 with a 24-hour expiry and carry the
   user ID (`sub`) and a `role` claim. `middleware.Auth` is applied per route group, not globally.
+- **Admins** are made only with `cmd/admin` (`go run ./cmd/admin -email ... -name ...`, or
+  `docker compose exec -it backend ./admin ...`), which needs direct database access; registration always
+  creates `user`s. Admin routes need the token's `admin` role (`middleware.RequireRole`) and re-read the role
+  from MongoDB, so a demotion takes effect immediately rather than when the token expires.
+- **The API never proxies Grafana or Prometheus.** Admins open them at their own hostnames behind Cloudflare
+  Access (see [`devops/docker/README.md`](../devops/docker/README.md#grafana-and-prometheus-from-the-internet));
+  the API only reads the dashboard list and scrape targets over the internal network.
 - **Configuration comes only from environment variables** (`internal/config`) and is passed down explicitly
   rather than read from globals. `JWT_SECRET` is required, and the API refuses to start without it.
 - **Graceful shutdown:** on SIGINT/SIGTERM, in-flight requests get up to 10 seconds to finish, then the Mongo
@@ -157,6 +167,9 @@ sequenceDiagram
 | `MONGO_DB` | `arium` | Database name |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `METRICS_ADDRESS` | empty = off | Serve Prometheus metrics at `/metrics` on this address, e.g. `:9464` (`:9464` in Compose) |
+| `GRAFANA_URL` | empty = off | Where the admin overview reads dashboards, e.g. `http://grafana:3000` (anonymous viewer access) |
+| `PROMETHEUS_URL` | empty = off | Where the admin overview reads scrape targets, e.g. `http://prometheus:9090` |
+| `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL` | empty = no links | Public addresses the admin page links to, e.g. `https://grafana.goarium.com` |
 
 ### Logs and metrics
 
@@ -208,7 +221,7 @@ flowchart TB
     normalize --> age{"older than 7 days?"}
     age -- "yes" --> stale(["stale"])
     age -- "no" --> dedupRun["Dedup within the run<br/>by ID; first source wins"]
-    dedupRun --> tag["Tagger<br/>keyword rules → devops · sre · gitops · devsecops"]
+    dedupRun --> tag["Tagger<br/>keyword rules → devops · sre · gitops · devsecops · networking"]
 
     tag --> persist
 

@@ -8,7 +8,11 @@
     { "name": "opentelemetry-blog", "url": "https://opentelemetry.io/blog/index.xml", "tags": ["sre"] },
     { "name": "grafana-blog", "url": "https://grafana.com/blog/index.xml", "tags": ["sre"] },
     { "name": "openssf-blog", "url": "https://openssf.org/feed/", "tags": ["devsecops"] },
-    { "name": "google-security-blog", "url": "https://security.googleblog.com/feeds/posts/default", "tags": ["devsecops"] }
+    { "name": "google-security-blog", "url": "https://security.googleblog.com/feeds/posts/default", "tags": ["devsecops"] },
+    { "name": "apnic-blog", "url": "https://blog.apnic.net/feed/", "tags": ["networking"] },
+    { "name": "ipspace-blog", "url": "https://blog.ipspace.net/atom.xml", "tags": ["networking"] },
+    { "name": "networkworld", "url": "https://www.networkworld.com/feed/", "tags": ["networking"] },
+    { "name": "cloudflare-blog", "url": "https://blog.cloudflare.com/rss/" }
   ],
   "hackernews": {
     "minPoints": 20,
@@ -25,7 +29,12 @@
       { "query": "outage", "tags": ["sre"] },
       { "query": "devsecops", "tags": ["devsecops"] },
       { "query": "supply chain attack", "tags": ["devsecops"] },
-      { "query": "vulnerability", "tags": ["devsecops"] }
+      { "query": "vulnerability", "tags": ["devsecops"] },
+      { "query": "bgp", "tags": ["networking"] },
+      { "query": "ipv6", "tags": ["networking"] },
+      { "query": "dns", "tags": ["networking"] },
+      { "query": "router", "tags": ["networking"] },
+      { "query": "firewall", "tags": ["networking"] }
     ]
   }
 }
