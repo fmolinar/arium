@@ -151,7 +151,8 @@ sequenceDiagram
   token; only its SHA-256 is stored, in `user_tokens` with a TTL index, and each works once. A new link revokes
   the previous one; verification links last 24 hours, reset links 1 hour. Email goes out after the response
   (`internal/email`: Resend, or the log when `RESEND_API_KEY` is unset), so neither timing nor answers reveal
-  whether an address has an account. Turnstile (`internal/turnstile`) fails closed: if Cloudflare can't be
+  whether an address has an account. Turnstile (`internal/turnstile`) accepts an answer only for the form it was solved on (action `signup` or
+  `password_reset`) and only from `TURNSTILE_HOSTNAMES`, and fails closed: if Cloudflare can't be
   reached, sign-up answers 503 rather than skipping the check. A password reset doesn't revoke JWTs already
   issued, which stay valid until they expire (24 hours).
 - **Admins** are made only with `cmd/admin` (`go run ./cmd/admin -email ... -name ...`, or
@@ -182,6 +183,7 @@ sequenceDiagram
 | `GRAFANA_URL` | empty = off | Where the admin overview reads dashboards, e.g. `http://grafana:3000` (anonymous viewer access) |
 | `PROMETHEUS_URL` | empty = off | Where the admin overview reads scrape targets, e.g. `http://prometheus:9090` |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | empty = off | Cloudflare Turnstile on sign-up and password reset |
+| `TURNSTILE_HOSTNAMES` | `FRONTEND_URL`'s host | Comma-separated sites a Turnstile answer may come from |
 | `RESEND_API_KEY` | empty = log emails | Resend API key for verification and reset email |
 | `EMAIL_FROM` | `arium <no-reply@goarium.com>` | Sender address, on a domain verified in Resend |
 | `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL` | empty = no links | Public addresses the admin page links to, e.g. `https://grafana.goarium.com` |

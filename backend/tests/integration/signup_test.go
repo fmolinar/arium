@@ -78,7 +78,7 @@ func (m *mailboxSender) waitForLink(t *testing.T, to, subject string, nth int) s
 
 type fakeTurnstile struct{}
 
-func (fakeTurnstile) Verify(_ context.Context, token, _ string) error {
+func (fakeTurnstile) Verify(_ context.Context, token, _, _ string) error {
 	if token == "bot" {
 		return turnstile.ErrFailed
 	}

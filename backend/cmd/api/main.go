@@ -73,7 +73,7 @@ func main() {
 	}
 
 	userService := user.NewService(userRepo, userTokens, cfg,
-		email.New(cfg.ResendAPIKey, cfg.EmailFrom), turnstile.New(cfg.TurnstileSecretKey))
+		email.New(cfg.ResendAPIKey, cfg.EmailFrom), turnstile.New(cfg.TurnstileSecretKey, cfg.TurnstileHostnames()))
 	userHandler := user.NewHandler(userService)
 
 	adminService, err := admin.NewService(cfg)

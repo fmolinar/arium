@@ -26,6 +26,13 @@ var (
 	ErrHumanUnavailable = errors.New("turnstile unavailable")
 )
 
+// Turnstile actions: each form's widget is rendered with one, and an answer
+// only counts for the form it was solved on. The frontend uses the same names.
+const (
+	ActionSignup        = "signup"
+	ActionPasswordReset = "password_reset"
+)
+
 // sendTimeout bounds an email send, which runs after the response.
 const sendTimeout = 30 * time.Second
 
@@ -49,7 +56,7 @@ func (s *Service) Config() ConfigResponse {
 // Register creates a plain user, signs them in and emails a verification
 // link. remoteIP is passed to Turnstile.
 func (s *Service) Register(ctx context.Context, req RegisterRequest, remoteIP string) (*AuthResponse, error) {
-	if err := s.checkHuman(ctx, req.TurnstileToken, remoteIP); err != nil {
+	if err := s.checkHuman(ctx, req.TurnstileToken, remoteIP, ActionSignup); err != nil {
 		return nil, err
 	}
 
@@ -107,7 +114,7 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) (*User, error) 
 // ForgotPassword emails a reset link if req.Email has an account. It reports
 // success either way, so it can't be used to find out who has an account.
 func (s *Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest, remoteIP string) error {
-	if err := s.checkHuman(ctx, req.TurnstileToken, remoteIP); err != nil {
+	if err := s.checkHuman(ctx, req.TurnstileToken, remoteIP, ActionPasswordReset); err != nil {
 		return err
 	}
 
@@ -190,8 +197,8 @@ func (s *Service) link(path, token string) string {
 	return fmt.Sprintf("%s%s?token=%s", s.cfg.FrontendURL, path, token)
 }
 
-func (s *Service) checkHuman(ctx context.Context, token, remoteIP string) error {
-	err := s.human.Verify(ctx, token, remoteIP)
+func (s *Service) checkHuman(ctx context.Context, token, remoteIP, action string) error {
+	err := s.human.Verify(ctx, token, remoteIP, action)
 	switch {
 	case err == nil:
 		return nil

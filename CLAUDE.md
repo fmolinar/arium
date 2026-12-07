@@ -112,7 +112,9 @@ the bearer token and injects the user ID/role into the request context, readable
 
 `/register`, `/verify-email`, `/forgot-password` and `/reset-password` (`arium/src/pages/`). Register and the
 reset request carry a Cloudflare Turnstile answer (`components/auth/Turnstile.jsx`, site key from
-`GET /api/v1/users/config`); `internal/turnstile` verifies it and fails closed (503). `internal/email` sends
+`GET /api/v1/users/config`); `internal/turnstile` verifies it, checks the `action` (`signup`/`password_reset`, the
+same names the frontend renders) and the `hostname` (`TURNSTILE_HOSTNAMES`, default `FRONTEND_URL`'s host), and
+fails closed (503). `internal/email` sends
 through Resend, or logs the message (link included) when `RESEND_API_KEY` is unset. One-time tokens live hashed
 in `user_tokens` (TTL index; `user.TokenStore`), single-use, newest-only; verify 24h, reset 1h. Mail is sent in a
 goroutine after the response so forgot-password can't reveal which addresses have accounts, and it always

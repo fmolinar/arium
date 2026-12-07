@@ -114,6 +114,7 @@ export default function Register() {
         <Turnstile
           key={widget}
           siteKey={siteKey}
+          action="signup"
           onToken={setHuman}
           onError={() => setError('The human check didn’t load. Disable content blockers for this site, or reload.')}
         />

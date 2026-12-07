@@ -61,7 +61,7 @@ export default function ForgotPassword() {
             />
           </label>
 
-          <Turnstile key={widget} siteKey={siteKey} onToken={setHuman} />
+          <Turnstile key={widget} siteKey={siteKey} action="password_reset" onToken={setHuman} />
 
           {(error || configError) && (
             <p role="alert" className="font-mono text-sm text-red-500">

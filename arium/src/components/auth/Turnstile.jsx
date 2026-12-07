@@ -24,9 +24,11 @@ function loadTurnstile() {
 }
 
 // Turnstile renders Cloudflare's human check and reports its answer through
-// onToken (null when it expires or fails). Answers are single-use: remount it
-// (change its key) after each submit. Renders nothing without a site key.
-export default function Turnstile({ siteKey, onToken, onError }) {
+// onToken (null when it expires or fails). action names the form; the API
+// accepts the answer only for that form (user.ActionSignup and friends).
+// Answers are single-use: remount it (change its key) after each submit.
+// Renders nothing without a site key.
+export default function Turnstile({ siteKey, action, onToken, onError }) {
   const container = useRef(null)
   const callbacks = useRef({ onToken, onError })
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function Turnstile({ siteKey, onToken, onError }) {
         if (cancelled || !container.current) return
         widgetId = turnstile.render(container.current, {
           sitekey: siteKey,
+          action,
           theme: 'auto',
           callback: (token) => callbacks.current.onToken(token),
           'expired-callback': () => callbacks.current.onToken(null),
@@ -59,7 +62,7 @@ export default function Turnstile({ siteKey, onToken, onError }) {
       cancelled = true
       if (widgetId !== null) window.turnstile?.remove(widgetId)
     }
-  }, [siteKey])
+  }, [siteKey, action])
 
   if (!siteKey) return null
   return <div ref={container} className="min-h-[65px]" />
