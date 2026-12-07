@@ -15,6 +15,7 @@ import (
 	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/database"
+	"github.com/fmolinar/arium/backend/internal/forum"
 	"github.com/fmolinar/arium/backend/internal/news"
 	"github.com/fmolinar/arium/backend/internal/server"
 	"github.com/fmolinar/arium/backend/internal/user"
@@ -95,7 +96,19 @@ func TestMain(m *testing.M) {
 	}
 	ingestService = news.NewService(ingestRepo)
 
-	app := server.New(cfg, client, noop.NewMeterProvider().Meter("test"), userHandler, news.NewHandler(newsService), adminHandler)
+	forumRepo := forum.NewRepository(client.Database(cfg.MongoDatabase))
+	if err := forumRepo.EnsureIndexes(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "ensure indexes: %v\n", err)
+		os.Exit(1)
+	}
+
+	forumService, err := forum.NewService(forumRepo, userService, newsService, noop.NewMeterProvider().Meter("test"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "forum service: %v\n", err)
+		os.Exit(1)
+	}
+
+	app := server.New(cfg, client, noop.NewMeterProvider().Meter("test"), userHandler, news.NewHandler(newsService), adminHandler, forum.NewHandler(forumService))
 	testServer = httptest.NewServer(app.Handler())
 
 	code := m.Run()

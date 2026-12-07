@@ -13,6 +13,7 @@ import (
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/database"
 	"github.com/fmolinar/arium/backend/internal/email"
+	"github.com/fmolinar/arium/backend/internal/forum"
 	"github.com/fmolinar/arium/backend/internal/logging"
 	"github.com/fmolinar/arium/backend/internal/news"
 	"github.com/fmolinar/arium/backend/internal/server"
@@ -88,9 +89,24 @@ func main() {
 		logging.Fatal("ensure news indexes", "error", err)
 	}
 
-	newsHandler := news.NewHandler(news.NewService(newsRepo))
+	newsService := news.NewService(newsRepo)
+	newsHandler := news.NewHandler(newsService)
 
-	app := server.New(cfg, db, metrics.Meter("github.com/fmolinar/arium/backend/internal/server"), userHandler, newsHandler, adminHandler)
+	forumRepo := forum.NewRepository(db.Database(cfg.MongoDatabase))
+	if err := forumRepo.EnsureIndexes(ctx); err != nil {
+		logging.Fatal("ensure forum indexes", "error", err)
+	}
+
+	forumService, err := forum.NewService(forumRepo, userService, newsService,
+		metrics.Meter("github.com/fmolinar/arium/backend/internal/forum"))
+	if err != nil {
+		logging.Fatal("set up forum", "error", err)
+	}
+
+	forumHandler := forum.NewHandler(forumService)
+
+	app := server.New(cfg, db, metrics.Meter("github.com/fmolinar/arium/backend/internal/server"),
+		userHandler, newsHandler, adminHandler, forumHandler)
 
 	go func() {
 		slog.Info("API listening", "address", cfg.Address)

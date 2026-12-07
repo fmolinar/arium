@@ -14,6 +14,7 @@ const SECTIONS = [
           'Our servers log basic request details (such as your IP address) to keep the site running and secure.',
           'If you create an account, we store your name, email address and a hashed password.',
           'We email you only to confirm your address and to reset your password, never marketing.',
+          'Forum posts are public and show your account name, never your email address.',
           'Your theme, bookmarks and sign-in token stay in your own browser.',
           'We don’t sell or share your data for marketing.',
         ]}
@@ -69,6 +70,15 @@ const SECTIONS = [
           any other page.
         </p>
         <p>
+          <span className="text-text-h">Forum posts and votes.</span> When you post in the forum,
+          we store what you wrote, your account ID and name, and when you posted or edited it.
+          Posts are public: anyone can see them with your name, but never your email address. We
+          also store which posts you upvoted, so you can&apos;t vote twice; others see only the
+          totals. Deleting a post erases its text and your name from our database; a placeholder
+          stays so the replies around it make sense. We count posts and votes in aggregate to
+          monitor the service.
+        </p>
+        <p>
           <span className="text-text-h">News content.</span> The news feed is built from public
           feeds about publishers&apos; articles, not from data about you.
         </p>
@@ -100,7 +110,7 @@ const SECTIONS = [
         <List
           items={[
             'Cloudflare, which carries traffic between your browser and our server (and so sees your IP address and requests) and may filter malicious traffic;',
-            'MongoDB Atlas, a hosted database that may store account data and news;',
+            'MongoDB Atlas, a hosted database that may store account data, forum posts and news;',
             'Cloudflare Turnstile, which checks sign-up and password-reset requests for bots;',
             'Resend, which delivers our account email and so receives your email address and the message;',
             'the server that hosts the site, operated by us.',
@@ -124,7 +134,8 @@ const SECTIONS = [
       <p>
         Request logs are capped in size and rotated automatically, so older entries are
         overwritten as new traffic arrives. Account data is kept until you ask us to delete your
-        account. Aggregated metrics contain no personal data and expire after a few weeks.
+        account. Forum posts stay until you or a moderator delete them; when we delete an account
+        on request, we also erase the text and name of its posts and its votes. Aggregated metrics contain no personal data and expire after a few weeks.
       </p>
     ),
   },

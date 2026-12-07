@@ -78,7 +78,7 @@ constructs `Repository` (and calls `EnsureIndexes`) → `Service` → `Handler` 
 the chi router, mounts global middleware (logging, recoverer, timeout, CORS), and mounts feature routers under
 `/api/v1/...`.
 
-Each feature (`user`, `news`) follows a fixed layering, all under `internal/<feature>/`:
+Each feature (`user`, `news`, `forum`) follows a fixed layering, all under `internal/<feature>/`:
 
 - `model.go` — domain type plus request/response DTOs
 - `repository.go` — MongoDB access
@@ -96,7 +96,7 @@ New backend features should follow this same model/repository/service/handler/ro
 
 `/terms` and `/privacy` (`arium/src/pages/Terms.jsx`, `Privacy.jsx`, shared layout `components/LegalPage.jsx`) are
 linked from the footer; the operator, contact URL and effective date live in `arium/src/legal/config.js`. The
-Privacy Policy states facts about the stack: no analytics, no cookies, Turnstile only on sign-up/reset pages, Resend for account email, self-hosted fonts, `localStorage` only for theme/bookmarks/sign-in session, request logs with IP/user agent, account fields, Cloudflare and Atlas as processors, and log
+Privacy Policy states facts about the stack: no analytics, no cookies, Turnstile only on sign-up/reset pages, Resend for account email, self-hosted fonts, `localStorage` only for theme/bookmarks/sign-in session, request logs with IP/user agent, account fields, public forum posts (name shown, email never; delete erases text and name), Cloudflare and Atlas as processors, and log
 rotation (the `x-logging` anchor in `compose.yaml`). Change it, and bump `EFFECTIVE_DATE`, when any of those change.
 
 ### Auth
@@ -136,6 +136,21 @@ from `GRAFANA_PUBLIC_URL`/`PROMETHEUS_PUBLIC_URL`. Those hostnames are routed by
 protected by Cloudflare Access, which is the only authentication in front of either tool; the API deliberately
 doesn't proxy them. The same variables set Grafana's `GF_SERVER_ROOT_URL` and Prometheus' `--web.external-url`.
 
+### Forum
+
+`internal/forum` (collections `forum_threads`, `forum_replies`, `forum_votes`) serves `/api/v1/forum`. Reads are
+public behind `middleware.OptionalAuth` (a valid token fills in each post's `voted`; a bad one is ignored);
+writes need `middleware.Auth` and are limited per user by `middleware.RateLimitUser`. Categories are
+`news.Topics`. Replies are flat. Thread lists page with a cursor that encodes the sort (`active`/`new`/`top`), so
+a cursor from one sort is rejected by another; pinned threads come separately on the first page. A news
+discussion is a thread with an `article` snapshot and no author, created by `ReplyToArticle` on the first reply
+(unique index on `article.id`), so it outlives the article's 30-day expiry. Authors edit for `EditWindow`
+(15 min); delete (author or admin) erases body and author in Mongo, leaving a placeholder. Admin checks
+(delete, `PATCH .../moderation`) re-read the role through `user.Service.Profile`. The service clock is
+truncated to milliseconds to match what Mongo stores. Frontend: `pages/Forum*.jsx`, `components/forum/`,
+`api/forum.js`; Markdown via `react-markdown` (no raw HTML, no images), lazy-loaded. The Terms and Privacy
+pages describe the forum's rules and data; keep them in step with it.
+
 ### Config
 
 `internal/config.Load()` reads env vars once at startup (`ADDRESS`, `FRONTEND_URL`, `MONGO_URI`, `MONGO_DB`,
@@ -158,6 +173,7 @@ call chain rather than accessed as a global.
 - `middleware.Metrics(meter)` records `http.server.request.duration` (semconv buckets; method, `http.route`, status)
   and `http.server.active_requests`; it sits outside `Recoverer` so panics count as 500s. Unmatched routes get
   `http.route="unmatched"` to bound cardinality. `server.New` takes the meter; tests pass a noop one.
+- Forum metrics: `forum.posts{type}` and `forum.votes{action}` (`forum_posts_total`, `forum_votes_total`).
 - Collector metrics live in `cmd/collector/metrics.go` (`collector.runs{result}`, `collector.run.duration`,
   `collector.articles.written`/`.duplicates{match}`, `collector.source.articles`/`.failures{source}`, and gauges
   `collector.last_success.timestamp` and `collector.last_run.articles`). Counters start at 0 so `increase()` sees

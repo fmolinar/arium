@@ -57,22 +57,54 @@ func Auth(cfg config.Config) func(http.Handler) http.Handler {
 				return
 			}
 
-			parsed := &claims{}
-
-			token, err := jwt.ParseWithClaims(raw, parsed, func(*jwt.Token) (any, error) {
-				return []byte(cfg.JWTSecret), nil
-			}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Name}))
-			if err != nil || !token.Valid {
+			parsed, err := parseToken(cfg, raw)
+			if err != nil {
 				response.Error(w, http.StatusUnauthorized, "invalid or expired token")
 				return
 			}
 
-			ctx := context.WithValue(r.Context(), userIDKey, parsed.Subject)
-			ctx = context.WithValue(ctx, userRoleKey, parsed.Role)
-
-			next.ServeHTTP(w, r.WithContext(ctx))
+			next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), parsed)))
 		})
 	}
+}
+
+// OptionalAuth is Auth for public routes that show more to signed-in users: a
+// valid token is attached to the context like Auth does, and a missing or
+// invalid one leaves the request anonymous instead of rejecting it.
+func OptionalAuth(cfg config.Config) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && raw != "" {
+				if parsed, err := parseToken(cfg, raw); err == nil {
+					r = r.WithContext(withClaims(r.Context(), parsed))
+				}
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func parseToken(cfg config.Config, raw string) (*claims, error) {
+	parsed := &claims{}
+
+	token, err := jwt.ParseWithClaims(raw, parsed, func(*jwt.Token) (any, error) {
+		return []byte(cfg.JWTSecret), nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Name}))
+	if err != nil {
+		return nil, err
+	}
+	if !token.Valid || parsed.Subject == "" {
+		return nil, jwt.ErrTokenInvalidClaims
+	}
+
+	return parsed, nil
+}
+
+func withClaims(ctx context.Context, c *claims) context.Context {
+	ctx = context.WithValue(ctx, userIDKey, c.Subject)
+
+	return context.WithValue(ctx, userRoleKey, c.Role)
 }
 
 // RequireRole rejects requests whose token doesn't carry role. It must run

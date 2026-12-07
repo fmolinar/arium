@@ -62,10 +62,11 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          Some features may require an account. If you create one, you must give accurate
-          information, use an email address you control, keep your password secret, and are
-          responsible for activity under your account. We email that address to confirm it and to
-          let you reset your password. Don&apos;t create accounts automatically or in bulk. You must be at least 13 years old, or the minimum age required in your country
+          Posting and voting in the forum require an account with a confirmed email address. If
+          you create an account, you must give accurate information, use an email address you
+          control, keep your password secret, and are responsible for activity under your account.
+          We email that address to confirm it and to let you reset your password. Don&apos;t create
+          accounts automatically or in bulk. You must be at least 13 years old, or the minimum age required in your country
           to consent to online services, to create an account.
         </p>
         <p>
@@ -105,12 +106,32 @@ const SECTIONS = [
     id: 'user-content',
     heading: 'Content you post',
     body: (
-      <p>
-        If the site lets you post content (for example in the planned forum), you keep ownership
-        of it. You give us a non-exclusive, royalty-free licence to host, display and distribute it
-        on the site for as long as it stays there. You confirm that you have the right to post it.
-        We may remove content that breaks these terms.
-      </p>
+      <>
+        <p>
+          Forum threads, replies and votes are public: anyone can read them, along with the name on
+          your account and when you posted. You keep ownership of what you post. You give us a
+          non-exclusive, royalty-free licence to host, display and distribute it on the site for as
+          long as it stays there. You confirm that you have the right to post it.
+        </p>
+        <p>In the forum, you agree not to post:</p>
+        <List
+          items={[
+            'anything illegal, defamatory, hateful or harassing, or that threatens anyone;',
+            'other people’s personal information, credentials, secrets or private keys;',
+            'spam, advertising, referral links, or the same message over and over;',
+            'malware, or exploit code aimed at systems you aren’t authorized to test;',
+            'content you don’t have the right to share, such as copyrighted material or confidential work.',
+          ]}
+        />
+        <p>
+          You can edit a post for 15 minutes after posting it, and delete it at any time. Deleting
+          a post erases its text and your name from it, and leaves a placeholder so the
+          conversation still reads. We may lock threads, pin them, remove content that breaks
+          these terms, and suspend accounts that keep doing so. Discussions of news articles quote
+          the article&apos;s title and summary and link to the publisher; the article belongs to
+          them.
+        </p>
+      </>
     ),
   },
   {

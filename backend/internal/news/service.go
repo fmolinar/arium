@@ -8,7 +8,10 @@ import (
 	"time"
 )
 
-var ErrInvalidCursor = errors.New("invalid cursor")
+var (
+	ErrInvalidCursor = errors.New("invalid cursor")
+	ErrNotFound      = errors.New("article not found")
+)
 
 type Service struct {
 	repo *Repository
@@ -37,6 +40,11 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResponse, error) 
 	}
 
 	return resp, nil
+}
+
+// Get returns one article by ID, or ErrNotFound.
+func (s *Service) Get(ctx context.Context, id string) (*Article, error) {
+	return s.repo.FindByID(ctx, id)
 }
 
 // Import upserts articles and, when retention is positive, deletes articles
