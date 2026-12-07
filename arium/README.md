@@ -40,13 +40,20 @@ arium/
     │   ├── Layout.jsx          # Header with nav and theme toggle, <Outlet/>, footer
     │   ├── NewsCard.jsx        # One story: tags, title link, summary, source, bookmark button
     │   ├── NewsTicker.jsx      # Scrolling "breaking-news.feed" of the 5 latest headlines
-    │   └── ThemeToggle.jsx
+    │   ├── ThemeToggle.jsx
+    │   └── auth/               # Turnstile widget, shared form helpers
     ├── pages/
     │   ├── Home.jsx            # Hero, calls to action, ticker
     │   ├── NewsHub.jsx         # Topic filter + infinitely scrolling news list
     │   ├── Forum.jsx           # Placeholder
-    │   └── About.jsx
+    │   ├── About.jsx
+    │   ├── Login.jsx, Register.jsx                 # Sign-in; sign-up with a Turnstile check
+    │   ├── VerifyEmail.jsx                         # Redeems the emailed confirmation link
+    │   ├── ForgotPassword.jsx, ResetPassword.jsx   # Password reset by emailed link
+    │   └── Admin.jsx           # Ops console: Grafana dashboards and Prometheus targets
     ├── api/news.js             # TOPICS and fetchNews (GET /api/v1/news)
+    ├── api/auth.js             # /users calls: login, register, verify, password reset
+    ├── auth/                   # AuthProvider: {token, user} in localStorage
     ├── hooks/
     │   ├── useNews.js          # Cursor paging over the news API for one topic
     │   └── useBookmarks.js     # Saved story IDs, persisted to localStorage
@@ -82,6 +89,11 @@ flowchart TB
   unreachable.
 - **Bookmarks:** `useBookmarks` keeps a `Set` of story IDs in `localStorage`. It still works for the current
   session if storage is blocked, for example in private browsing.
+- **Accounts:** `/register` creates an account (with a Cloudflare Turnstile check when the API has a site key,
+  read from `GET /api/v1/users/config`) and signs you in; the API emails a confirmation link to `/verify-email`,
+  and `Layout` shows a banner with "Resend link" until it's used. `/forgot-password` emails a link to
+  `/reset-password`. Those pages remove `?token=` from the address bar once read. Turnstile's script is loaded
+  only on the pages that show the widget.
 - **Theme:** with no saved choice, the app follows `prefers-color-scheme`. Toggling saves an explicit
   `light`/`dark` choice and sets `data-theme` on `<html>`. The palettes are CSS variables in `index.css`, and
   Tailwind v4's `@theme` block exposes them as utilities (`bg-bg`, `text-accent`, …).

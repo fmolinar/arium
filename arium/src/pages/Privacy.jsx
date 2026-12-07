@@ -10,8 +10,10 @@ const SECTIONS = [
       <List
         items={[
           'No ads, no analytics or tracking scripts, and no cookies.',
+          'Signing up and resetting a password run Cloudflare Turnstile, a bot check, on those pages only.',
           'Our servers log basic request details (such as your IP address) to keep the site running and secure.',
           'If you create an account, we store your name, email address and a hashed password.',
+          'We email you only to confirm your address and to reset your password, never marketing.',
           'Your theme, bookmarks and sign-in token stay in your own browser.',
           'We don’t sell or share your data for marketing.',
         ]}
@@ -48,10 +50,23 @@ const SECTIONS = [
         <p>
           <span className="text-text-h">Account data.</span> If you register, we store your name,
           email address, a one-way bcrypt hash of your password (never the password itself), your
-          role, and when the account was created and updated. We use them to sign you in and run
-          your account. Signing in gives you a token that expires after 24 hours, which your browser
-          keeps in local storage until you sign out or it expires. We don&apos;t send marketing
-          email.
+          role, whether you&apos;ve confirmed your email address, and when the account was created
+          and updated. We use them to sign you in and run your account. Signing in gives you a token that expires after 24 hours, which your browser
+          keeps in local storage until you sign out or it expires.
+        </p>
+        <p>
+          <span className="text-text-h">Account email.</span> When you sign up, and when you ask for
+          one, we email a link to confirm your address. If you forget your password, we email a link
+          to reset it. Each link works once and expires (24 hours to confirm, 1 hour to reset); we
+          store only a hash of it, deleted once used or expired. We don&apos;t send marketing email.
+        </p>
+        <p>
+          <span className="text-text-h">Bot check.</span> The sign-up and password-reset forms use
+          Cloudflare Turnstile to tell people from automated sign-ups. While you&apos;re on those
+          pages, Turnstile runs in your browser, collects signals about it and your device, and sends
+          them to Cloudflare, which tells our server whether the check passed. We use that to keep the
+          site free of spam accounts, which is our legitimate interest. Turnstile isn&apos;t loaded on
+          any other page.
         </p>
         <p>
           <span className="text-text-h">News content.</span> The news feed is built from public
@@ -65,7 +80,9 @@ const SECTIONS = [
     heading: 'Cookies and browser storage',
     body: (
       <p>
-        We don&apos;t set cookies. The site saves your light/dark theme choice and your bookmarked
+        We don&apos;t set cookies. On the sign-up and password-reset pages only, the Turnstile check
+        runs in a frame served by Cloudflare (challenges.cloudflare.com), under Cloudflare&apos;s own
+        privacy policy. The site saves your light/dark theme choice and your bookmarked
         articles in your browser&apos;s local storage, so they&apos;re never sent to us. If you sign
         in, your sign-in token and basic profile (name, email, role) are kept there too, and the
         token is sent with your account requests. Signing out or clearing your browser&apos;s site
@@ -84,6 +101,8 @@ const SECTIONS = [
           items={[
             'Cloudflare, which carries traffic between your browser and our server (and so sees your IP address and requests) and may filter malicious traffic;',
             'MongoDB Atlas, a hosted database that may store account data and news;',
+            'Cloudflare Turnstile, which checks sign-up and password-reset requests for bots;',
+            'Resend, which delivers our account email and so receives your email address and the message;',
             'the server that hosts the site, operated by us.',
           ]}
         />

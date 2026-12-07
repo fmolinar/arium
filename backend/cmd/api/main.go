@@ -12,10 +12,12 @@ import (
 	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/database"
+	"github.com/fmolinar/arium/backend/internal/email"
 	"github.com/fmolinar/arium/backend/internal/logging"
 	"github.com/fmolinar/arium/backend/internal/news"
 	"github.com/fmolinar/arium/backend/internal/server"
 	"github.com/fmolinar/arium/backend/internal/telemetry"
+	"github.com/fmolinar/arium/backend/internal/turnstile"
 	"github.com/fmolinar/arium/backend/internal/user"
 )
 
@@ -58,7 +60,20 @@ func main() {
 		logging.Fatal("ensure user indexes", "error", err)
 	}
 
-	userService := user.NewService(userRepo, cfg)
+	userTokens := user.NewTokenStore(db.Database(cfg.MongoDatabase))
+	if err := userTokens.EnsureIndexes(ctx); err != nil {
+		logging.Fatal("ensure user token indexes", "error", err)
+	}
+
+	if cfg.ResendAPIKey == "" {
+		slog.Warn("RESEND_API_KEY is unset: account emails are logged, not sent")
+	}
+	if cfg.TurnstileSecretKey == "" {
+		slog.Warn("TURNSTILE_SECRET_KEY is unset: sign-up has no bot check")
+	}
+
+	userService := user.NewService(userRepo, userTokens, cfg,
+		email.New(cfg.ResendAPIKey, cfg.EmailFrom), turnstile.New(cfg.TurnstileSecretKey))
 	userHandler := user.NewHandler(userService)
 
 	adminService, err := admin.NewService(cfg)

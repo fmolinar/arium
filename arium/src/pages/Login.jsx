@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
 const inputClass =
@@ -47,7 +47,7 @@ export default function Login() {
     <section className="mx-auto max-w-sm px-6 py-14">
       <p className="mb-2 font-mono text-sm text-accent">[ LOGIN ]</p>
       <h1 className="text-3xl">Sign in</h1>
-      <p className="mt-3 font-mono text-sm text-text">Admins sign in here to reach the ops console.</p>
+      <p className="mt-3 font-mono text-sm text-text">Welcome back.</p>
 
       <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
         <label className="flex flex-col gap-1.5 font-mono text-xs text-text">
@@ -62,7 +62,12 @@ export default function Login() {
           />
         </label>
         <label className="flex flex-col gap-1.5 font-mono text-xs text-text">
-          PASSWORD
+          <span className="flex justify-between">
+            PASSWORD
+            <Link to="/forgot-password" className="text-accent hover:underline">
+              Forgot?
+            </Link>
+          </span>
           <input
             type="password"
             autoComplete="current-password"
@@ -87,6 +92,13 @@ export default function Login() {
           {submitting ? 'Signing in…' : 'Sign in →'}
         </button>
       </form>
+
+      <p className="mt-6 font-mono text-sm text-text">
+        No account?{' '}
+        <Link to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'} className="text-accent hover:underline">
+          Create one →
+        </Link>
+      </p>
     </section>
   )
 }

@@ -76,8 +76,13 @@ backend/
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/health` | – | `200 {"status":"healthy"}` if MongoDB answers a ping within 2s, else `503` |
-| `POST` | `/api/v1/users/register` | – | Create a user (`name`, `email`, `password`) and return `{token, user}` |
+| `GET` | `/api/v1/users/config` | – | `{turnstileSiteKey?}` for the sign-up and password pages |
+| `POST` | `/api/v1/users/register` | – | Create a user (`name`, `email`, `password`, `turnstileToken`), email a verification link, and return `{token, user}`. `400` if Turnstile rejects it, `503` if Cloudflare can't be reached |
 | `POST` | `/api/v1/users/login` | – | Check credentials and return `{token, user}` |
+| `POST` | `/api/v1/users/verify-email` | – | Redeem a verification link's `token`; returns the user, now `emailVerified` |
+| `POST` | `/api/v1/users/me/verification` | Bearer JWT | Email a new verification link (burst 3, then 1/min). `409` if already verified |
+| `POST` | `/api/v1/users/forgot-password` | – | `email`, `turnstileToken`. Emails a reset link if the address has an account; `202` either way |
+| `POST` | `/api/v1/users/reset-password` | – | `token`, `password`. Sets the password, marks the email verified, and returns `{token, user}` |
 | `GET` | `/api/v1/users/me` | Bearer JWT | Current user's profile |
 | `PATCH` | `/api/v1/users/me` | Bearer JWT | Update the current user's `name` |
 | `GET` | `/api/v1/admin/overview` | Bearer JWT, admin | `{grafana?: {url, dashboards, error?}, prometheus?: {url, targets, error?}}`, read from `GRAFANA_URL` / `PROMETHEUS_URL`. A tool is absent when unconfigured, and `error` is set when it's unreachable |
@@ -142,6 +147,13 @@ sequenceDiagram
 
 - **Auth uses JWT, not sessions.** The API stays stateless: tokens are HS256 with a 24-hour expiry and carry the
   user ID (`sub`) and a `role` claim. `middleware.Auth` is applied per route group, not globally.
+- **Sign-up** emails a link to confirm the address; `user.emailVerified` records it. Links carry a random 256-bit
+  token; only its SHA-256 is stored, in `user_tokens` with a TTL index, and each works once. A new link revokes
+  the previous one; verification links last 24 hours, reset links 1 hour. Email goes out after the response
+  (`internal/email`: Resend, or the log when `RESEND_API_KEY` is unset), so neither timing nor answers reveal
+  whether an address has an account. Turnstile (`internal/turnstile`) fails closed: if Cloudflare can't be
+  reached, sign-up answers 503 rather than skipping the check. A password reset doesn't revoke JWTs already
+  issued, which stay valid until they expire (24 hours).
 - **Admins** are made only with `cmd/admin` (`go run ./cmd/admin -email ... -name ...`, or
   `docker compose exec -it backend ./admin ...`), which needs direct database access; registration always
   creates `user`s. Admin routes need the token's `admin` role (`middleware.RequireRole`) and re-read the role
@@ -169,6 +181,9 @@ sequenceDiagram
 | `METRICS_ADDRESS` | empty = off | Serve Prometheus metrics at `/metrics` on this address, e.g. `:9464` (`:9464` in Compose) |
 | `GRAFANA_URL` | empty = off | Where the admin overview reads dashboards, e.g. `http://grafana:3000` (anonymous viewer access) |
 | `PROMETHEUS_URL` | empty = off | Where the admin overview reads scrape targets, e.g. `http://prometheus:9090` |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | empty = off | Cloudflare Turnstile on sign-up and password reset |
+| `RESEND_API_KEY` | empty = log emails | Resend API key for verification and reset email |
+| `EMAIL_FROM` | `arium <no-reply@goarium.com>` | Sender address, on a domain verified in Resend |
 | `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL` | empty = no links | Public addresses the admin page links to, e.g. `https://grafana.goarium.com` |
 
 ### Logs and metrics

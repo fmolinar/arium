@@ -27,6 +27,19 @@ type Config struct {
 	// Empty means the overview has no links.
 	GrafanaPublicURL    string
 	PrometheusPublicURL string
+
+	// TurnstileSiteKey and TurnstileSecretKey enable Cloudflare Turnstile on
+	// sign-up and password reset. The site key is public (the frontend reads
+	// it from GET /api/v1/users/config); the secret verifies answers. Both
+	// empty turns the check off, for local development.
+	TurnstileSiteKey   string
+	TurnstileSecretKey string
+
+	// ResendAPIKey sends account email (verification, password reset)
+	// through Resend, from EmailFrom. Empty logs each email instead of
+	// sending it, for local development. Links in emails point at FrontendURL.
+	ResendAPIKey string
+	EmailFrom    string
 }
 
 func Load() Config {
@@ -50,6 +63,12 @@ func Load() Config {
 
 		GrafanaPublicURL:    os.Getenv("GRAFANA_PUBLIC_URL"),
 		PrometheusPublicURL: os.Getenv("PROMETHEUS_PUBLIC_URL"),
+
+		TurnstileSiteKey:   os.Getenv("TURNSTILE_SITE_KEY"),
+		TurnstileSecretKey: os.Getenv("TURNSTILE_SECRET_KEY"),
+
+		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
+		EmailFrom:    getEnv("EMAIL_FROM", "arium <no-reply@goarium.com>"),
 	}
 }
 

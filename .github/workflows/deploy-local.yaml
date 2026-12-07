@@ -76,6 +76,12 @@ jobs:
       PUBLIC_HOSTNAME: ${{ vars.PUBLIC_HOSTNAME }}
       FRONTEND_URL: https://${{ vars.PUBLIC_HOSTNAME }}
       GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+      # Sign-up: Turnstile keys and Resend (devops/docker/README.md). Unset
+      # secrets turn the bot check off and log emails instead of sending them.
+      TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
       # Grafana and Prometheus hostnames on Arium's own tunnel, each behind a
       # Cloudflare Access policy (devops/docker/README.md): their root/external
       # URLs and the admin page's links. Unset falls back to localhost.

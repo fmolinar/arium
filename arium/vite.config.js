@@ -17,11 +17,14 @@ const allowedHosts = (process.env.ALLOWED_HOSTS ?? '')
 
 // Sent with every page `vite preview` serves, which is what goarium.com runs.
 // Everything the app loads (scripts, styles, fonts) is bundled and served from
-// its own origin, and it only calls its own /api, so the policy can be 'self'.
-// Inline styles stay allowed for React's style props.
+// its own origin, and it only calls its own /api, so the policy is 'self',
+// plus Cloudflare Turnstile's script and frame, which the sign-up and password
+// pages load. Inline styles stay allowed for React's style props.
 const securityHeaders = {
   'Content-Security-Policy': [
     "default-src 'self'",
+    "script-src 'self' https://challenges.cloudflare.com",
+    "frame-src https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "object-src 'none'",

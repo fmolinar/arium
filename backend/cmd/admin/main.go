@@ -63,9 +63,9 @@ func run() error {
 		return fmt.Errorf("ensure user indexes: %w", err)
 	}
 
-	// The service only needs the JWT secret to issue tokens, which this
-	// command never does.
-	svc := user.NewService(repo, config.Config{})
+	// EnsureAdmin needs only the repository: it issues no tokens or links
+	// and sends no email.
+	svc := user.NewService(repo, nil, config.Config{}, nil, nil)
 
 	req := user.RegisterRequest{Name: *name, Email: *email}
 

@@ -16,13 +16,19 @@ func Routes(h *Handler, cfg config.Config) chi.Router {
 	router.Use(chimiddleware.NoCache)
 	router.Use(chimiddleware.RequestSize(maxBodyBytes))
 
-	// Both run bcrypt, so limiting them per client slows password guessing
-	// and keeps a flood from pinning the CPU.
+	router.Get("/config", h.Config)
+
+	// These run bcrypt, check one-time tokens or send email, so limiting them
+	// per client slows guessing, keeps a flood from pinning the CPU and stops
+	// the site being used to spam inboxes.
 	router.Group(func(router chi.Router) {
 		router.Use(middleware.RateLimit(10, 10))
 
 		router.Post("/register", h.Register)
 		router.Post("/login", h.Login)
+		router.Post("/verify-email", h.VerifyEmail)
+		router.Post("/forgot-password", h.ForgotPassword)
+		router.Post("/reset-password", h.ResetPassword)
 	})
 
 	router.Group(func(router chi.Router) {
@@ -30,6 +36,9 @@ func Routes(h *Handler, cfg config.Config) chi.Router {
 
 		router.Get("/me", h.Me)
 		router.Patch("/me", h.UpdateMe)
+
+		// Each call sends an email: a burst of 3, then one a minute.
+		router.With(middleware.RateLimit(1, 3)).Post("/me/verification", h.ResendVerification)
 	})
 
 	return router

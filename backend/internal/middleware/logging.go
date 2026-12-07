@@ -94,6 +94,12 @@ func realIP(next http.Handler) http.Handler {
 	})
 }
 
+// ClientIP is the client's address without the port, as Logging resolved it
+// (CF-Connecting-IP behind Cloudflare, else the connection's address).
+func ClientIP(r *http.Request) string {
+	return clientIP(r)
+}
+
 // clientIP is r's client address without the port, after realIP.
 func clientIP(r *http.Request) string {
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {

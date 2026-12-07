@@ -81,12 +81,16 @@ Compose reads `devops/docker/.env`, which is gitignored. Copy [`.env.example`](.
 | `PROMETHEUS_RETENTION` | prometheus | `15d` | How long Prometheus keeps metrics |
 | `GRAFANA_PUBLIC_URL` | grafana, backend | `http://localhost:3001` | Where browsers open Grafana: its root URL and the admin page's links. See [below](#grafana-and-prometheus-from-the-internet) |
 | `PROMETHEUS_PUBLIC_URL` | prometheus, backend | `http://localhost:9090` | Where browsers open Prometheus: its external URL and the admin page's links |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | backend | – | Cloudflare Turnstile on sign-up and password reset. Unset = no bot check. See [below](#sign-up-email-and-bot-check) |
+| `RESEND_API_KEY` | backend | – | Sends verification and password-reset email through Resend. Unset = emails are written to the backend log instead |
+| `EMAIL_FROM` | backend | `arium <no-reply@goarium.com>` | Sender, on a domain verified in Resend |
 | `COMPOSE_PROFILES` | compose | – | `tunnel` starts the `cloudflared` service |
 | `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | – | Token of a tunnel used only by this stack |
 
 The backend's `ADDRESS` and `FRONTEND_URL` are set in `compose.yaml` itself. In CI the deploy job takes `JWT_SECRET`,
-`MONGO_URI`, `GRAFANA_ADMIN_PASSWORD` and `CLOUDFLARE_TUNNEL_TOKEN` from the GitHub secrets of the same names, and
-`GRAFANA_PUBLIC_URL`/`PROMETHEUS_PUBLIC_URL` from the repo variables. It turns on the `tunnel` profile only when the token secret is set.
+`MONGO_URI`, `GRAFANA_ADMIN_PASSWORD`, `CLOUDFLARE_TUNNEL_TOKEN`, `TURNSTILE_SECRET_KEY` and `RESEND_API_KEY` from
+the GitHub secrets of the same names, and `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL`, `TURNSTILE_SITE_KEY` and
+`EMAIL_FROM` from the repo variables. It turns on the `tunnel` profile only when the token secret is set.
 
 ## Commands
 
@@ -143,6 +147,26 @@ In the Cloudflare dashboard (Zero Trust):
 
 The site's `/admin` page (for accounts made with `./admin`) doesn't proxy either tool: the API queries them over
 the compose network for the dashboard list and target health, and links to the public hostnames.
+
+## Sign-up email and bot check
+
+Sign-up emails a link to confirm the address, and "Forgot password?" emails a reset link, both through
+[Resend](https://resend.com). Sign-up and the reset request also pass a
+[Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check. Without the keys below, everything still
+works locally: there's no bot check, and each email (link included) is written to the backend's log, so
+`docker compose logs backend | grep "email not sent"` gives you the link.
+
+1. **Resend:** create an account, then **Domains → Add domain** `goarium.com`. Add the DNS records it lists (SPF,
+   DKIM and, if offered, a return-path `MX`) in Cloudflare DNS, *DNS only* (grey cloud), and wait for *Verified*.
+   **API Keys → Create**, with *Sending access* restricted to that domain.
+2. **Turnstile:** in the Cloudflare dashboard, **Turnstile → Add widget**, hostnames `goarium.com` and `localhost`,
+   mode *Managed*. Copy the site key and secret key.
+3. Set them as repository secrets `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY`, and repository variables
+   `TURNSTILE_SITE_KEY` and `EMAIL_FROM` (e.g. `arium <no-reply@goarium.com>`); or in `.env` locally. The deploy
+   job passes them to compose.
+
+Links in the emails point at `FRONTEND_URL`. The app's Content-Security-Policy (`arium/vite.config.js`) allows
+Turnstile's script and frame from `challenges.cloudflare.com`, which the sign-up and password pages load.
 
 ## Caveats
 
