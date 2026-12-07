@@ -72,10 +72,16 @@ jobs:
       # back to the local mongo service.
       MONGO_URI: ${{ secrets.MONGO_URI }}
       # The public domain. It reaches the app through the Mac's existing
-      # Cloudflare Tunnel (shared with other projects, run outside this stack),
-      # so the compose cloudflared service stays off here.
+      # Cloudflare Tunnel (shared with other projects, run outside this stack).
       PUBLIC_HOSTNAME: ${{ vars.PUBLIC_HOSTNAME }}
       FRONTEND_URL: https://${{ vars.PUBLIC_HOSTNAME }}
+      GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+      GRAFANA_ROOT_URL: ${{ vars.GRAFANA_ROOT_URL }}
+      # Arium's own tunnel, which routes the Grafana and Prometheus hostnames
+      # (behind Cloudflare Access). The compose cloudflared service only runs
+      # when this secret is set.
+      CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+      COMPOSE_PROFILES: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN != '' && 'tunnel' || '' }}
 
     steps:
       - name: Check out merged code
@@ -99,9 +105,22 @@ jobs:
         run: docker compose up -d --remove-orphans
 
       # prometheus.yml is bind-mounted, so compose doesn't recreate Prometheus
-      # when only that file changed. SIGHUP makes it reload the file.
+      # when only that file changed. SIGHUP makes it reload the file. Wait for
+      # /-/ready first: a SIGHUP sent while a freshly recreated container is
+      # still starting kills it, and since that counts as a manual stop,
+      # restart: unless-stopped leaves it down.
       - name: Reload Prometheus config
-        run: docker compose kill -s SIGHUP prometheus
+        run: |
+          for i in $(seq 1 30); do
+            if docker compose exec -T prometheus wget -qO- http://localhost:9090/-/ready >/dev/null 2>&1; then
+              docker compose kill -s SIGHUP prometheus
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Prometheus not ready after 60s" >&2
+          docker compose logs --tail=50 prometheus
+          exit 1
 
       - name: Display deployment status
         run: |
