@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchMe, login as loginRequest, tokenExpiry } from '../api/auth'
+import { fetchMe, login as loginRequest, register as registerRequest, tokenExpiry } from '../api/auth'
 import { AuthContext } from './context'
 
 const STORAGE_KEY = 'arium-auth'
@@ -63,11 +63,30 @@ export function AuthProvider({ children }) {
     return result.user
   }, [])
 
+  const register = useCallback(async (details) => {
+    const result = await registerRequest(details)
+    setSession({ token: result.token, user: result.user })
+    return result.user
+  }, [])
+
+  // signIn stores a { token, user } the API returned elsewhere, e.g. after a
+  // password reset.
+  const signIn = useCallback((result) => setSession({ token: result.token, user: result.user }), [])
+
+  // updateUser replaces the stored profile, e.g. once the email is verified.
+  const updateUser = useCallback(
+    (user) => setSession((current) => (current && current.user.id === user.id ? { ...current, user } : current)),
+    [],
+  )
+
   const value = {
     token: session?.token ?? null,
     user: session?.user ?? null,
     isAdmin: session?.user?.role === 'admin',
     login,
+    register,
+    signIn,
+    updateUser,
     logout,
   }
 

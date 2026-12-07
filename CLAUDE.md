@@ -96,23 +96,39 @@ New backend features should follow this same model/repository/service/handler/ro
 
 `/terms` and `/privacy` (`arium/src/pages/Terms.jsx`, `Privacy.jsx`, shared layout `components/LegalPage.jsx`) are
 linked from the footer; the operator, contact URL and effective date live in `arium/src/legal/config.js`. The
-Privacy Policy states facts about the stack: no analytics, no cookies, self-hosted fonts, `localStorage` only for theme/bookmarks/sign-in session, request logs with IP/user agent, account fields, Cloudflare and Atlas as processors, and log
+Privacy Policy states facts about the stack: no analytics, no cookies, Turnstile only on sign-up/reset pages, Resend for account email, self-hosted fonts, `localStorage` only for theme/bookmarks/sign-in session, request logs with IP/user agent, account fields, Cloudflare and Atlas as processors, and log
 rotation (the `x-logging` anchor in `compose.yaml`). Change it, and bump `EFFECTIVE_DATE`, when any of those change.
 
 ### Auth
 
 JWT (HS256) issued by `middleware.NewToken` on login/register, carrying the user ID as `Subject` and a `Role`
-custom claim. `/users/register` and `/users/login` are rate limited per client IP (`middleware.RateLimit`, 10/min,
-burst 10), all `/users` routes cap bodies at 16 KiB and send `Cache-Control: no-store`, and requests are validated
+custom claim. `/users/register`, `/login`, `/verify-email`, `/forgot-password` and `/reset-password` are rate limited per
+client IP (`middleware.RateLimit`, 10/min, burst 10), all `/users` routes cap bodies at 16 KiB and send `Cache-Control: no-store`, and requests are validated
 in `user/model.go` (emails trimmed and lowercased, password 8–72 bytes). `middleware.Auth(cfg)` is applied per-route-group (see `user.Routes`), not globally — validates
 the bearer token and injects the user ID/role into the request context, readable via `middleware.UserID(ctx)` /
 `middleware.UserRole(ctx)`.
+
+### Sign-up, email verification and password reset
+
+`/register`, `/verify-email`, `/forgot-password` and `/reset-password` (`arium/src/pages/`). Register and the
+reset request carry a Cloudflare Turnstile answer (`components/auth/Turnstile.jsx`, site key from
+`GET /api/v1/users/config`); `internal/turnstile` verifies it, checks the `action` (`signup`/`password_reset`, the
+same names the frontend renders) and the `hostname` (`TURNSTILE_HOSTNAMES`, default `FRONTEND_URL`'s host), and
+fails closed (503). `internal/email` sends
+through Resend, or logs the message (link included) when `RESEND_API_KEY` is unset. One-time tokens live hashed
+in `user_tokens` (TTL index; `user.TokenStore`), single-use, newest-only; verify 24h, reset 1h. Mail is sent in a
+goroutine after the response so forgot-password can't reveal which addresses have accounts, and it always
+answers 202. `emailVerified` is on the user; admins (`EnsureAdmin`/`SetRole`) and password resets set it.
+`Layout` shows a resend banner to unverified users. Integration tests swap in a capturing mailbox and a fake
+Turnstile (`tests/integration/signup_test.go`), and `request()` sends a per-test `CF-Connecting-IP` so the
+`/users` rate limit doesn't leak between tests. The CSP in `arium/vite.config.js` allows
+`challenges.cloudflare.com` for Turnstile.
 
 ### Admin and ops console
 
 Admins exist only via `cmd/admin` (`user.Service.EnsureAdmin`); registration always assigns `RoleUser`, so the
 role can't be claimed by registering an email first. The frontend keeps `{token, user}` in `localStorage`
-(`arium/src/auth/`), shows `LOGIN`/`[ ADMIN ]`/`LOGOUT` in `Layout`, and `/admin` (`pages/Admin.jsx`) polls
+(`arium/src/auth/`), shows `LOGIN`/`SIGN UP` or `[ ADMIN ]`/`LOGOUT` in `Layout`, and `/admin` (`pages/Admin.jsx`) polls
 `GET /api/v1/admin/overview` (`middleware.RequireRole(admin)` plus a role re-read from Mongo). The API reads
 Grafana's `/api/search` (anonymous Viewer) and Prometheus' `/api/v1/targets` at `GRAFANA_URL`/`PROMETHEUS_URL` on
 the compose network, so new provisioned dashboards appear without frontend changes, and returns links built
@@ -123,7 +139,8 @@ doesn't proxy them. The same variables set Grafana's `GF_SERVER_ROOT_URL` and Pr
 ### Config
 
 `internal/config.Load()` reads env vars once at startup (`ADDRESS`, `FRONTEND_URL`, `MONGO_URI`, `MONGO_DB`,
-`JWT_SECRET`, `METRICS_ADDRESS`, `GRAFANA_URL`, `PROMETHEUS_URL`, `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL`) and exits if `JWT_SECRET` is unset. `Config` is passed explicitly through the
+`JWT_SECRET`, `METRICS_ADDRESS`, `GRAFANA_URL`, `PROMETHEUS_URL`, `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL`,
+`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`) and exits if `JWT_SECRET` is unset. `Config` is passed explicitly through the
 call chain rather than accessed as a global.
 
 ### Logging and metrics

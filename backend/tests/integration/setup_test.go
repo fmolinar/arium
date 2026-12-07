@@ -22,8 +22,10 @@ import (
 
 var (
 	testServer  *httptest.Server
-	newsService *news.Service // for seeding articles
-	userService *user.Service // for creating admins
+	mailbox     = newMailbox()    // captures account email
+	humanCheck  = fakeTurnstile{} // rejects the answer "bot", accepts any other
+	newsService *news.Service     // for seeding articles
+	userService *user.Service     // for creating admins
 	// ingestService writes to a database of its own, so Ingest tests don't
 	// change what the API lists.
 	ingestService *news.Service
@@ -61,7 +63,13 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	userService = user.NewService(userRepo, cfg)
+	userTokens := user.NewTokenStore(client.Database(cfg.MongoDatabase))
+	if err := userTokens.EnsureIndexes(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "ensure indexes: %v\n", err)
+		os.Exit(1)
+	}
+
+	userService = user.NewService(userRepo, userTokens, cfg, mailbox, humanCheck)
 	userHandler := user.NewHandler(userService)
 
 	adminService, err := admin.NewService(cfg)

@@ -87,11 +87,42 @@ func (r *Repository) UpdateName(ctx context.Context, id bson.ObjectID, name stri
 	return err
 }
 
+// SetRole changes the account's role. Admins are made by the operator from the
+// account's address, so it also marks the email verified.
 func (r *Repository) SetRole(ctx context.Context, id bson.ObjectID, role string) error {
+	set := bson.M{"role": role, "updated_at": time.Now().UTC()}
+	if role == RoleAdmin {
+		set["email_verified"] = true
+	}
+
+	_, err := r.collection.UpdateByID(ctx, id, bson.M{"$set": set})
+
+	return err
+}
+
+func (r *Repository) SetEmailVerified(ctx context.Context, id bson.ObjectID) error {
 	_, err := r.collection.UpdateByID(ctx, id, bson.M{"$set": bson.M{
-		"role":       role,
-		"updated_at": time.Now().UTC(),
+		"email_verified": true,
+		"updated_at":     time.Now().UTC(),
 	}})
 
 	return err
+}
+
+// SetPassword replaces the password hash. Changing the password proves the
+// user reads the account's inbox, so it also marks the email verified.
+func (r *Repository) SetPassword(ctx context.Context, id bson.ObjectID, hash string) error {
+	res, err := r.collection.UpdateByID(ctx, id, bson.M{"$set": bson.M{
+		"password_hash":  hash,
+		"email_verified": true,
+		"updated_at":     time.Now().UTC(),
+	}})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrNotFound
+	}
+
+	return nil
 }

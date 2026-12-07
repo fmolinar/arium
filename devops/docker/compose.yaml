@@ -75,6 +75,16 @@ services:
       - PROMETHEUS_URL=http://prometheus:9090
       - GRAFANA_PUBLIC_URL=${GRAFANA_PUBLIC_URL:-http://localhost:3001}
       - PROMETHEUS_PUBLIC_URL=${PROMETHEUS_PUBLIC_URL:-http://localhost:9090}
+      # Sign-up: Cloudflare Turnstile keys (both unset = no bot check) and
+      # Resend for verification and password-reset email (unset = the emails,
+      # links included, are written to this service's log instead). Links
+      # point at FRONTEND_URL.
+      - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      # Sites answers may come from; empty = FRONTEND_URL's host.
+      - TURNSTILE_HOSTNAMES=${TURNSTILE_HOSTNAMES:-}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - EMAIL_FROM=${EMAIL_FROM:-arium <no-reply@goarium.com>}
 
   # News collector. Runs on a schedule (3 times a day by default), keeps 30 days
   # of data in the collector_data volume, skips duplicate articles and syncs

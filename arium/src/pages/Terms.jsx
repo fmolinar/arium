@@ -63,8 +63,9 @@ const SECTIONS = [
       <>
         <p>
           Some features may require an account. If you create one, you must give accurate
-          information, keep your password secret, and are responsible for activity under your
-          account. You must be at least 13 years old, or the minimum age required in your country
+          information, use an email address you control, keep your password secret, and are
+          responsible for activity under your account. We email that address to confirm it and to
+          let you reset your password. Don&apos;t create accounts automatically or in bulk. You must be at least 13 years old, or the minimum age required in your country
           to consent to online services, to create an account.
         </p>
         <p>

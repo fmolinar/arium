@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"math/rand"
 	"net/http"
@@ -32,6 +33,9 @@ func request(t *testing.T, method, path, token string, body any) *http.Response 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	// Each test is its own client, so per-address rate limits on /users
+	// don't carry over from one test to the next.
+	req.Header.Set("CF-Connecting-IP", testClientIP(t))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -39,6 +43,15 @@ func request(t *testing.T, method, path, token string, body any) *http.Response 
 	}
 
 	return resp
+}
+
+// testClientIP maps the test's name to an address in 10.0.0.0/8.
+func testClientIP(t *testing.T) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(t.Name()))
+	n := h.Sum32()
+
+	return fmt.Sprintf("10.%d.%d.%d", byte(n>>16), byte(n>>8), byte(n))
 }
 
 func mustJSON(t *testing.T, v any) []byte {
