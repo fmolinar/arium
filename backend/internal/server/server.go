@@ -12,6 +12,7 @@ import (
 
 	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
+	"github.com/fmolinar/arium/backend/internal/forum"
 	"github.com/fmolinar/arium/backend/internal/middleware"
 	"github.com/fmolinar/arium/backend/internal/news"
 	"github.com/fmolinar/arium/backend/internal/user"
@@ -24,14 +25,14 @@ type Server struct {
 }
 
 // New builds the API server. HTTP metrics are recorded with meter.
-func New(cfg config.Config, db *mongo.Client, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler) *Server {
+func New(cfg config.Config, db *mongo.Client, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler, forumHandler *forum.Handler) *Server {
 	server := &Server{
 		db: db,
 	}
 
 	server.httpServer = &http.Server{
 		Addr:              cfg.Address,
-		Handler:           server.routes(cfg, meter, userHandler, newsHandler, adminHandler),
+		Handler:           server.routes(cfg, meter, userHandler, newsHandler, adminHandler, forumHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -41,7 +42,7 @@ func New(cfg config.Config, db *mongo.Client, meter metric.Meter, userHandler *u
 	return server
 }
 
-func (s *Server) routes(cfg config.Config, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler) http.Handler {
+func (s *Server) routes(cfg config.Config, meter metric.Meter, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler, forumHandler *forum.Handler) http.Handler {
 	router := chi.NewRouter()
 
 	router.Use(middleware.Logging)
@@ -58,6 +59,7 @@ func (s *Server) routes(cfg config.Config, meter metric.Meter, userHandler *user
 		router.Mount("/users", user.Routes(userHandler, cfg))
 		router.Mount("/news", news.Routes(newsHandler))
 		router.Mount("/admin", admin.Routes(adminHandler, cfg))
+		router.Mount("/forum", forum.Routes(forumHandler, cfg))
 	})
 
 	return router

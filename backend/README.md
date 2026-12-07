@@ -61,6 +61,7 @@ backend/
 │   ├── user/                   # User feature: model → repository → service → handler → routes
 │   ├── admin/                  # Admin overview: Grafana dashboards and Prometheus targets
 │   ├── news/                   # News feed: same layering; also the Mongo import used by the collector
+│   ├── forum/                  # Forum: categories, threads, flat replies, votes, news discussions
 │   └── collector/              # News pipeline: collect, normalize, tag, deduplicate, store, prune, schedule
 │       ├── rss/                # RSS/Atom source
 │       └── hackernews/         # Hacker News source
@@ -87,7 +88,21 @@ backend/
 | `PATCH` | `/api/v1/users/me` | Bearer JWT | Update the current user's `name` |
 | `GET` | `/api/v1/admin/overview` | Bearer JWT, admin | `{grafana?: {url, dashboards, error?}, prometheus?: {url, targets, error?}}`, read from `GRAFANA_URL` / `PROMETHEUS_URL`. A tool is absent when unconfigured, and `error` is set when it's unreachable |
 | `GET` | `/api/v1/news` | – | News, newest first: `{items, nextCursor}`. Query: `tag` (`devops`/`sre`/`gitops`/`devsecops`/`networking`), `limit` (1–100, default 20), `cursor` (a previous `nextCursor`) |
+| `GET` | `/api/v1/forum/categories` | – | `{items: [{slug, threadCount, lastActivityAt?}]}`, one per news topic |
+| `GET` | `/api/v1/forum/threads` | optional | `{pinned?, items, nextCursor}`. Query: `category`, `sort` (`active` default, `new`, `top`), `limit`, `cursor`. Pinned threads come on the first page only |
+| `GET` | `/api/v1/forum/threads/{id}` | optional | One thread; a deleted one is a placeholder |
+| `GET` | `/api/v1/forum/threads/{id}/replies` | optional | `{items, nextCursor}`, oldest first |
+| `GET` | `/api/v1/forum/articles/{articleID}` | optional | `{article, thread}` for a news article; `thread` is `null` until the first reply |
+| `POST` | `/api/v1/forum/threads` | Bearer JWT | Create a thread (`category`, `title` 5–120 chars, `body` ≤10,000 chars of Markdown) |
+| `POST` | `/api/v1/forum/threads/{id}/replies` | Bearer JWT | Reply (`body`). `409` if the thread is locked |
+| `POST` | `/api/v1/forum/articles/{articleID}/replies` | Bearer JWT | Reply to a news article, starting its thread: `{thread, reply}` |
+| `PATCH` | `/api/v1/forum/threads/{id}`, `/api/v1/forum/replies/{id}` | Bearer JWT, author | Edit within 15 minutes of posting |
+| `DELETE` | `/api/v1/forum/threads/{id}`, `/api/v1/forum/replies/{id}` | Bearer JWT, author or admin | Erase the text and author, leaving a placeholder |
+| `PUT`/`DELETE` | `/api/v1/forum/threads/{id}/vote`, `/api/v1/forum/replies/{id}/vote` | Bearer JWT | Upvote or withdraw: `{score, voted}`. Not on your own posts |
+| `PATCH` | `/api/v1/forum/threads/{id}/moderation` | Bearer JWT, admin | Set `pinned` and/or `locked` |
 
+Creating threads and replies, and voting, also need a confirmed email address (`403` until then).
+"optional" means the token is read if present (to fill in each post's `voted`) and ignored if missing or invalid.
 Errors are always `{"error": "<message>"}` with a matching status code.
 
 ### How a request flows
@@ -159,6 +174,15 @@ sequenceDiagram
   `docker compose exec -it backend ./admin ...`), which needs direct database access; registration always
   creates `user`s. Admin routes need the token's `admin` role (`middleware.RequireRole`) and re-read the role
   from MongoDB, so a demotion takes effect immediately rather than when the token expires.
+- **The forum** (`internal/forum`) stores `forum_threads`, `forum_replies` and `forum_votes`. Authors are a
+  `{id, name}` snapshot taken when posting. Replies are flat. Each thread keeps `reply_count`, `score` and
+  `last_activity_at` on itself so lists need no joins; a vote is a document with a unique `(target_id, user_id)`
+  index, inserted or deleted, then the target's `score` is incremented. Those pairs of writes aren't
+  transactional, so a crash between them can leave a count off by one. A news discussion is a thread with an
+  `article` snapshot (unique index on `article.id`) and no author or body, created by its first reply, so it
+  outlives the article's expiry from the feed. Posting is limited to a burst of 5 then 5 a minute per user
+  (`middleware.RateLimitUser`), and other writes to 60 a minute. The frontend renders bodies as Markdown with
+  raw HTML and images off.
 - **The API never proxies Grafana or Prometheus.** Admins open them at their own hostnames behind Cloudflare
   Access (see [`devops/docker/README.md`](../devops/docker/README.md#grafana-and-prometheus-from-the-internet));
   the API only reads the dashboard list and scrape targets over the internal network.
@@ -203,6 +227,8 @@ isn't reachable through the API port. Along with Go runtime and process metrics:
 |---|---|---|
 | `http_server_request_duration_seconds` (histogram) | `http_request_method`, `http_route`, `http_response_status_code` | API request duration; its `_count` gives rate and errors |
 | `http_server_active_requests` | `http_request_method` | API requests in flight |
+| `forum_posts_total` | `type` (`thread`, `reply`) | Forum posts created |
+| `forum_votes_total` | `action` (`add`, `remove`) | Forum votes cast or withdrawn |
 | `collector_runs_total` | `result` (`success`, `failure`) | Collector runs |
 | `collector_run_duration_seconds` (histogram) | `result` | Run duration, including storage and the MongoDB sync |
 | `collector_articles_written_total` | | New articles stored |
