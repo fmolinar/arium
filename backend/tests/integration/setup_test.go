@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/database"
 	"github.com/fmolinar/arium/backend/internal/news"
@@ -22,6 +23,7 @@ import (
 var (
 	testServer  *httptest.Server
 	newsService *news.Service // for seeding articles
+	userService *user.Service // for creating admins
 	// ingestService writes to a database of its own, so Ingest tests don't
 	// change what the API lists.
 	ingestService *news.Service
@@ -59,7 +61,15 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	userHandler := user.NewHandler(user.NewService(userRepo, cfg))
+	userService = user.NewService(userRepo, cfg)
+	userHandler := user.NewHandler(userService)
+
+	adminService, err := admin.NewService(cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "admin service: %v\n", err)
+		os.Exit(1)
+	}
+	adminHandler := admin.NewHandler(adminService, userService)
 
 	newsRepo := news.NewRepository(client.Database(cfg.MongoDatabase))
 	if err := newsRepo.EnsureIndexes(ctx); err != nil {
@@ -77,7 +87,7 @@ func TestMain(m *testing.M) {
 	}
 	ingestService = news.NewService(ingestRepo)
 
-	app := server.New(cfg, client, noop.NewMeterProvider().Meter("test"), userHandler, news.NewHandler(newsService))
+	app := server.New(cfg, client, noop.NewMeterProvider().Meter("test"), userHandler, news.NewHandler(newsService), adminHandler)
 	testServer = httptest.NewServer(app.Handler())
 
 	code := m.Run()

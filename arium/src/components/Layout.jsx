@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
 import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
 
@@ -15,6 +16,43 @@ function navLinkClass({ isActive }) {
   ].join(' ')
 }
 
+const accountButton =
+  'rounded border border-border px-3 py-1 font-mono text-xs tracking-wide text-text transition-colors hover:border-accent hover:text-accent'
+
+function AccountNav() {
+  const { user, isAdmin, logout } = useAuth()
+  const navigate = useNavigate()
+
+  if (!user) {
+    return (
+      <NavLink to="/login" className={accountButton}>
+        LOGIN
+      </NavLink>
+    )
+  }
+
+  return (
+    <>
+      {isAdmin && (
+        <NavLink to="/admin" className={navLinkClass}>
+          [ ADMIN ]
+        </NavLink>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          logout()
+          navigate('/')
+        }}
+        title={`Signed in as ${user.email}`}
+        className={accountButton}
+      >
+        LOGOUT
+      </button>
+    </>
+  )
+}
+
 export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
@@ -27,12 +65,13 @@ export default function Layout() {
             </span>
           </NavLink>
 
-          <nav className="flex items-center gap-6">
+          <nav className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
             {NAV_LINKS.map(({ to, label }) => (
               <NavLink key={to} to={to} className={navLinkClass}>
                 [ {label} ]
               </NavLink>
             ))}
+            <AccountNav />
             <ThemeToggle />
           </nav>
         </div>
@@ -53,7 +92,7 @@ export default function Layout() {
               Privacy
             </NavLink>
           </nav>
-          <span>DevOps · SRE · GitOps · DevSecOps</span>
+          <span>DevOps · SRE · GitOps · DevSecOps · Networking</span>
         </div>
       </footer>
     </div>

@@ -15,6 +15,18 @@ type Config struct {
 	// MetricsAddress is where Prometheus metrics are served at /metrics,
 	// separately from the API. Empty disables the listener.
 	MetricsAddress string
+
+	// GrafanaURL and PrometheusURL are where the API queries Grafana and
+	// Prometheus for the admin overview, e.g. http://grafana:3000 on the
+	// compose network. Empty leaves that tool out of the overview.
+	GrafanaURL    string
+	PrometheusURL string
+
+	// GrafanaPublicURL and PrometheusPublicURL are where admins' browsers
+	// open them, e.g. https://grafana.example.com behind Cloudflare Access.
+	// Empty means the overview has no links.
+	GrafanaPublicURL    string
+	PrometheusPublicURL string
 }
 
 func Load() Config {
@@ -32,6 +44,12 @@ func Load() Config {
 		JWTSecret:     jwtSecret,
 
 		MetricsAddress: os.Getenv("METRICS_ADDRESS"),
+
+		GrafanaURL:    os.Getenv("GRAFANA_URL"),
+		PrometheusURL: os.Getenv("PROMETHEUS_URL"),
+
+		GrafanaPublicURL:    os.Getenv("GRAFANA_PUBLIC_URL"),
+		PrometheusPublicURL: os.Getenv("PROMETHEUS_PUBLIC_URL"),
 	}
 }
 

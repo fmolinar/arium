@@ -21,7 +21,7 @@ const SECTIONS = [
       <>
         <p>
           {SITE_NAME} is a free, non-commercial personal project that collects publicly published
-          DevOps, SRE, GitOps and DevSecOps news into one feed. It&apos;s also a portfolio piece,
+          DevOps, SRE, GitOps, DevSecOps and Networking news into one feed. It&apos;s also a portfolio piece,
           so features may change, break or disappear without notice.
         </p>
         <p>

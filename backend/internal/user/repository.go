@@ -86,3 +86,12 @@ func (r *Repository) UpdateName(ctx context.Context, id bson.ObjectID, name stri
 
 	return err
 }
+
+func (r *Repository) SetRole(ctx context.Context, id bson.ObjectID, role string) error {
+	_, err := r.collection.UpdateByID(ctx, id, bson.M{"$set": bson.M{
+		"role":       role,
+		"updated_at": time.Now().UTC(),
+	}})
+
+	return err
+}

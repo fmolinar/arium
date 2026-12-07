@@ -67,6 +67,14 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Prometheus metrics at /metrics, reachable only on the compose network.
       - METRICS_ADDRESS=:9464
+      # The admin page's dashboard and target lists, queried over this
+      # network (see backend/internal/admin), and the public links it shows.
+      # Admins open the UIs themselves at the public URLs, behind Cloudflare
+      # Access; the API doesn't proxy them.
+      - GRAFANA_URL=http://grafana:3000
+      - PROMETHEUS_URL=http://prometheus:9090
+      - GRAFANA_PUBLIC_URL=${GRAFANA_PUBLIC_URL:-http://localhost:3001}
+      - PROMETHEUS_PUBLIC_URL=${PROMETHEUS_PUBLIC_URL:-http://localhost:9090}
 
   # News collector. Runs on a schedule (3 times a day by default), keeps 30 days
   # of data in the collector_data volume, skips duplicate articles and syncs
@@ -156,7 +164,10 @@ services:
       - MONGO_INITDB_DATABASE=arium
 
   # Scrapes the backend and collector /metrics endpoints (see
-  # devops/observability/prometheus/prometheus.yml). Bound to localhost only.
+  # devops/observability/prometheus/prometheus.yml). Bound to localhost only,
+  # and it has no authentication: publish it only through a Cloudflare Tunnel
+  # hostname with an Access policy (see README.md, "Grafana and Prometheus
+  # from the internet").
   prometheus:
     networks:
       - arium_network
@@ -167,6 +178,8 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+      # Where it's reached, for the links it generates.
+      - --web.external-url=${PROMETHEUS_PUBLIC_URL:-http://localhost:9090}
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
@@ -177,8 +190,10 @@ services:
       - collector
 
   # Dashboards and the Prometheus datasource are provisioned from
-  # devops/observability/grafana. Open http://localhost:3001 (admin / the
-  # GRAFANA_ADMIN_PASSWORD from .env, default "admin").
+  # devops/observability/grafana. Open http://localhost:3001, or
+  # GRAFANA_PUBLIC_URL behind Cloudflare Access. Viewing needs no Grafana
+  # login; to edit, sign in as admin / the GRAFANA_ADMIN_PASSWORD from .env
+  # (default "admin").
   grafana:
     networks:
       - arium_network
@@ -196,8 +211,13 @@ services:
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_ANALYTICS_REPORTING_ENABLED=false
       - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/dashboards/api.json
-      # Public URL when served through the Cloudflare tunnel, for redirects and links.
-      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost:3001}
+      # Its public URL, for redirects and links (and Grafana's CSRF check).
+      - GF_SERVER_ROOT_URL=${GRAFANA_PUBLIC_URL:-http://localhost:3001}
+      # Viewers need no Grafana login: Cloudflare Access already checked who
+      # they are, port 3001 is bound to localhost, and the API lists
+      # dashboards anonymously for the admin page.
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
     depends_on:
       - prometheus
 

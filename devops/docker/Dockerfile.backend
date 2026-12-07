@@ -7,7 +7,8 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 
 COPY backend/ ./
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/api ./cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/admin ./cmd/admin
 
 # Runtime stage
 FROM alpine:3.22
@@ -17,6 +18,8 @@ RUN apk add --no-cache ca-certificates && \
 
 WORKDIR /app
 COPY --from=builder /out/api ./api
+# Creates or promotes an admin: docker compose exec -it backend ./admin -email ...
+COPY --from=builder /out/admin ./admin
 
 USER app
 

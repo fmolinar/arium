@@ -124,6 +124,7 @@ func TestSearchParameters(t *testing.T) {
 		"query":                        "kubernetes",
 		"tags":                         "story",
 		"restrictSearchableAttributes": "title",
+		"typoTolerance":                "false",
 		"numericFilters":               "points>=50",
 		"hitsPerPage":                  "30",
 	}

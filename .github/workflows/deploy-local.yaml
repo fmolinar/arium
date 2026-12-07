@@ -76,10 +76,13 @@ jobs:
       PUBLIC_HOSTNAME: ${{ vars.PUBLIC_HOSTNAME }}
       FRONTEND_URL: https://${{ vars.PUBLIC_HOSTNAME }}
       GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
-      GRAFANA_ROOT_URL: ${{ vars.GRAFANA_ROOT_URL }}
-      # Arium's own tunnel, which routes the Grafana and Prometheus hostnames
-      # (behind Cloudflare Access). The compose cloudflared service only runs
-      # when this secret is set.
+      # Grafana and Prometheus hostnames on Arium's own tunnel, each behind a
+      # Cloudflare Access policy (devops/docker/README.md): their root/external
+      # URLs and the admin page's links. Unset falls back to localhost.
+      GRAFANA_PUBLIC_URL: ${{ vars.GRAFANA_PUBLIC_URL }}
+      PROMETHEUS_PUBLIC_URL: ${{ vars.PROMETHEUS_PUBLIC_URL }}
+      # Arium's own tunnel, which routes the Grafana and Prometheus hostnames.
+      # The compose cloudflared service only runs when this secret is set.
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
       COMPOSE_PROFILES: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN != '' && 'tunnel' || '' }}
 

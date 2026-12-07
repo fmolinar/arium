@@ -21,6 +21,10 @@ const (
 
 const tokenTTL = 24 * time.Hour
 
+// RoleAdmin is the role claim admin routes require. It matches user.RoleAdmin,
+// which this package can't import.
+const RoleAdmin = "admin"
+
 type claims struct {
 	Role string `json:"role"`
 	jwt.RegisteredClaims
@@ -67,6 +71,21 @@ func Auth(cfg config.Config) func(http.Handler) http.Handler {
 			ctx = context.WithValue(ctx, userRoleKey, parsed.Role)
 
 			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// RequireRole rejects requests whose token doesn't carry role. It must run
+// after Auth.
+func RequireRole(role string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if got, _ := UserRole(r.Context()); got != role {
+				response.Error(w, http.StatusForbidden, "forbidden")
+				return
+			}
+
+			next.ServeHTTP(w, r)
 		})
 	}
 }

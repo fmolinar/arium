@@ -16,6 +16,10 @@ observability/
         └── collector.json                  # Arium Collector: runs, articles, source failures
 ```
 
+To open them from the internet, publish them on the Cloudflare Tunnel behind Cloudflare Access; see
+[`devops/docker/README.md`](../docker/README.md#grafana-and-prometheus-from-the-internet). The site's `/admin` page
+lists these dashboards and Prometheus' scrape targets, read by the API over the compose network.
+
 The metric names and labels are listed in [`backend/README.md`](../../backend/README.md#logs-and-metrics).
 
 ## Dashboards
