@@ -5,6 +5,7 @@ const TAG_LABELS = {
   sre: 'SRE',
   gitops: 'GitOps',
   devsecops: 'DevSecOps',
+  networking: 'Networking',
 }
 
 export default function NewsCard({ item, bookmarked, onToggleBookmark }) {
