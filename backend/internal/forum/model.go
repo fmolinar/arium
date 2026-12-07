@@ -31,8 +31,13 @@ const (
 
 var Sorts = []string{SortNew, SortTop, SortActive}
 
-// Categories are the news topics, so news and forum share one taxonomy.
-var Categories = news.Topics
+// CategoryGeneral is for threads that don't fit one topic: introductions,
+// site feedback, broader questions. It's forum-only; news has no such tag.
+const CategoryGeneral = "general"
+
+// Categories are General followed by the news topics, so news and forum share
+// one taxonomy.
+var Categories = append([]string{CategoryGeneral}, news.Topics...)
 
 // Author is a snapshot of the poster, taken when the post is created.
 type Author struct {

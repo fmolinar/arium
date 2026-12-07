@@ -88,7 +88,7 @@ backend/
 | `PATCH` | `/api/v1/users/me` | Bearer JWT | Update the current user's `name` |
 | `GET` | `/api/v1/admin/overview` | Bearer JWT, admin | `{grafana?: {url, dashboards, error?}, prometheus?: {url, targets, error?}}`, read from `GRAFANA_URL` / `PROMETHEUS_URL`. A tool is absent when unconfigured, and `error` is set when it's unreachable |
 | `GET` | `/api/v1/news` | – | News, newest first: `{items, nextCursor}`. Query: `tag` (`devops`/`sre`/`gitops`/`devsecops`/`networking`), `limit` (1–100, default 20), `cursor` (a previous `nextCursor`) |
-| `GET` | `/api/v1/forum/categories` | – | `{items: [{slug, threadCount, lastActivityAt?}]}`, one per news topic |
+| `GET` | `/api/v1/forum/categories` | – | `{items: [{slug, threadCount, lastActivityAt?}]}`: `general`, then one per news topic. News discussions of untagged articles go to `general` |
 | `GET` | `/api/v1/forum/threads` | optional | `{pinned?, items, nextCursor}`. Query: `category`, `sort` (`active` default, `new`, `top`), `limit`, `cursor`. Pinned threads come on the first page only |
 | `GET` | `/api/v1/forum/threads/{id}` | optional | One thread; a deleted one is a placeholder |
 | `GET` | `/api/v1/forum/threads/{id}/replies` | optional | `{items, nextCursor}`, oldest first |

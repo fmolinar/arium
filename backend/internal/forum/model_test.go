@@ -9,6 +9,11 @@ import (
 )
 
 func TestCreateThreadRequestValidate(t *testing.T) {
+	general := CreateThreadRequest{Category: CategoryGeneral, Title: "Welcome to the forum", Body: "Say hi."}
+	if msg := general.validate(); msg != "" {
+		t.Fatalf("general category: %q", msg)
+	}
+
 	valid := CreateThreadRequest{Category: "sre", Title: "  Error budgets in practice ", Body: " How do you spend yours? "}
 	valid.normalize()
 	if msg := valid.validate(); msg != "" {

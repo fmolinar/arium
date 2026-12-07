@@ -332,7 +332,8 @@ func (s *Service) startDiscussion(ctx context.Context, articleID string) (*Threa
 		return nil, err
 	}
 
-	category := Categories[0]
+	// An article without a known topic is discussed under General.
+	category := CategoryGeneral
 	if len(ref.Tags) > 0 && slices.Contains(Categories, ref.Tags[0]) {
 		category = ref.Tags[0]
 	}

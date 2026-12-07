@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom'
-import { TOPICS } from '../../api/news'
+import { CATEGORY_LABELS as LABELS } from '../../api/forum'
 import PostMeta from './PostMeta'
 import { timeAgo } from './time'
 
-const LABELS = Object.fromEntries(TOPICS.map((t) => [t.slug, t.label]))
 
 export default function ThreadRow({ thread }) {
   return (

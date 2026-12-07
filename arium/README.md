@@ -101,7 +101,7 @@ flowchart TB
   and `Layout` shows a banner with "Resend link" until it's used. `/forgot-password` emails a link to
   `/reset-password`. Those pages remove `?token=` from the address bar once read. Turnstile's script is loaded
   only on the pages that show the widget.
-- **Forum:** `/forum` lists threads by category (the news topics) and sort (`active`, `new`, `top`), with pinned
+- **Forum:** `/forum` lists threads by category (General, then the news topics) and sort (`active`, `new`, `top`), with pinned
   threads first. `/forum/t/:id` shows a thread and its flat replies; authors can edit for 15 minutes and delete
   any time, and admins can pin, lock and delete. A news card's "Discuss on forum" opens `/forum/news/:articleId`,
   which forwards to the article's thread or, before anyone has replied, offers to start it. Posts are Markdown,

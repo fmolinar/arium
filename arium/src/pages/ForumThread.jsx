@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  CATEGORY_LABELS as LABELS,
   createReply,
   deleteReply,
   deleteThread,
@@ -12,7 +13,6 @@ import {
   updateReply,
   updateThread,
 } from '../api/forum'
-import { TOPICS } from '../api/news'
 import { useAuth } from '../auth/useAuth'
 import Composer from '../components/forum/Composer'
 import { inputClass, quietButtonClass } from '../components/forum/styles'
@@ -24,7 +24,6 @@ import VoteButton from '../components/forum/VoteButton'
 import { usePaged } from '../hooks/usePaged'
 
 const PAGE_SIZE = 50
-const LABELS = Object.fromEntries(TOPICS.map((t) => [t.slug, t.label]))
 
 function editable(post, user) {
   return (

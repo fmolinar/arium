@@ -1,7 +1,14 @@
 import { ApiError } from './auth'
+import { TOPICS } from './news'
 
 // Relative URLs, proxied to the backend like the news API (see vite.config.js).
 const FORUM_URL = '/api/v1/forum'
+
+// CATEGORIES are General, for threads that don't fit one topic, then the news
+// topics (forum.Categories in the API).
+export const CATEGORIES = [{ slug: 'general', label: 'General' }, ...TOPICS]
+
+export const CATEGORY_LABELS = Object.fromEntries(CATEGORIES.map((c) => [c.slug, c.label]))
 
 export const SORTS = [
   { slug: 'active', label: 'Active' },

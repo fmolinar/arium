@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { createThread, errorMessage } from '../api/forum'
-import { TOPICS } from '../api/news'
+import { CATEGORIES, createThread, errorMessage } from '../api/forum'
 import { useAuth } from '../auth/useAuth'
 import Composer from '../components/forum/Composer'
 import { inputClass } from '../components/forum/styles'
@@ -12,7 +11,7 @@ export default function ForumNewThread() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
 
-  const initial = TOPICS.some((t) => t.slug === params.get('category')) ? params.get('category') : TOPICS[0].slug
+  const initial = CATEGORIES.some((c) => c.slug === params.get('category')) ? params.get('category') : CATEGORIES[0].slug
   const [category, setCategory] = useState(initial)
   const [title, setTitle] = useState('')
   const [error, setError] = useState(null)
@@ -48,7 +47,7 @@ export default function ForumNewThread() {
           <label className="flex flex-col gap-1.5 font-mono text-xs text-text">
             CATEGORY
             <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
-              {TOPICS.map((t) => (
+              {CATEGORIES.map((t) => (
                 <option key={t.slug} value={t.slug}>
                   {t.label}
                 </option>
