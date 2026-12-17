@@ -123,3 +123,24 @@ func TestFetchErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchFiltersByCategory(t *testing.T) {
+	srv := serveFile(t, "categories.xml", nil)
+
+	feed := Feed{Name: "example-newsroom", URL: srv.URL, Tags: []string{"networking"}, Categories: []string{"Networking"}}
+
+	_, articles, err := New(feed, srv.Client()).Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+
+	if len(articles) != 1 || articles[0].URL != "https://newsroom.example.com/2026/12/switch/" {
+		t.Fatalf("articles = %+v, want only the networking item", articles)
+	}
+
+	// Without a filter every item comes through.
+	feed.Categories = nil
+	if _, all, err := New(feed, srv.Client()).Fetch(context.Background()); err != nil || len(all) != 3 {
+		t.Errorf("unfiltered: %d articles, err %v; want 3", len(all), err)
+	}
+}

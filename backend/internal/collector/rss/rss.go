@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/mmcdole/gofeed"
 
@@ -20,6 +21,10 @@ type Feed struct {
 	// Tags are applied to every article from the feed, on top of keyword
 	// tagging. Useful for single-topic feeds.
 	Tags []string `json:"tags,omitempty"`
+	// Categories, when set, keeps only items carrying at least one of these
+	// <category> values (case-insensitive). Useful for a company newsroom
+	// that mixes networking news with everything else.
+	Categories []string `json:"categories,omitempty"`
 }
 
 // Source fetches and parses one feed.
@@ -52,6 +57,10 @@ func (s *Source) Fetch(ctx context.Context) (collector.Raw, []collector.Article,
 	articles := make([]collector.Article, 0, len(parsed.Items))
 
 	for _, item := range parsed.Items {
+		if !s.wanted(item) {
+			continue
+		}
+
 		a := collector.Article{
 			Title:   item.Title,
 			Summary: item.Description,
@@ -74,4 +83,21 @@ func (s *Source) Fetch(ctx context.Context) (collector.Raw, []collector.Article,
 	}
 
 	return collector.Raw{Data: body, Ext: "xml"}, articles, nil
+}
+
+// wanted reports whether item passes the feed's category filter.
+func (s *Source) wanted(item *gofeed.Item) bool {
+	if len(s.feed.Categories) == 0 {
+		return true
+	}
+
+	for _, want := range s.feed.Categories {
+		for _, got := range item.Categories {
+			if strings.EqualFold(strings.TrimSpace(got), want) {
+				return true
+			}
+		}
+	}
+
+	return false
 }

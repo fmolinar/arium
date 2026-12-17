@@ -12,6 +12,9 @@
     { "name": "apnic-blog", "url": "https://blog.apnic.net/feed/", "tags": ["networking"] },
     { "name": "ipspace-blog", "url": "https://blog.ipspace.net/atom.xml", "tags": ["networking"] },
     { "name": "networkworld", "url": "https://www.networkworld.com/feed/", "tags": ["networking"] },
+    { "name": "cisco-newsroom", "url": "https://newsroom.cisco.com/c/services/i/servlets/newsroom/rssfeed.json?feed=all", "tags": ["networking"], "categories": ["networking"] },
+    { "name": "arista-press", "url": "https://www.arista.com/en/company/news/press-release-rss", "tags": ["networking"] },
+    { "name": "hpe-juniper-networking", "url": "https://www.hpe.com/us/en/newsroom/rss.xml", "tags": ["networking"], "categories": ["Networking"] },
     { "name": "cloudflare-blog", "url": "https://blog.cloudflare.com/rss/" }
   ],
   "hackernews": {
