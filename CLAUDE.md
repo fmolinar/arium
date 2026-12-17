@@ -193,7 +193,9 @@ then syncs the stored articles into Mongo's `news` collection, which the API ser
 - Sources live in `internal/collector/<source>/`: `rss` (RSS/Atom feeds via gofeed) and `hackernews` (Algolia
   HN Search, title keyword queries with typo tolerance off (else "bgp" matches "GPU") run at most 4 at a time, ≥20 points, only stories newer than `-since`). The default source list is
   `cmd/collector/sources.json`, embedded with `go:embed`; `-sources` points at a replacement. Each flag also has a
-  `COLLECTOR_*` env var.
+  `COLLECTOR_*` env var. A feed's `tags` apply to all its items; `categories` keeps only items with a matching
+  `<category>`, for mixed vendor newsrooms (Cisco, and HPE's for Juniper, whose newsroom redirects there). Nokia's
+  newsroom has no feed of its own releases, and its site answers 403 to the collector's User-Agent.
 - `Collector.Collect` runs every `Source` concurrently, each with its own timeout and with panics recovered, then:
   `Normalize` (canonical URL, ID = first 16 hex chars of sha256(URL), plain-text title/summary, UTC) → drop
   articles older than `MaxAge` → deduplicate across sources → `Tagger.Tag` → `Persist`.
