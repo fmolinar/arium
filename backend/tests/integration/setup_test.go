@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
@@ -52,7 +53,7 @@ func TestMain(m *testing.M) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	client, err := database.Connect(ctx, cfg.MongoURI)
+	client, err := database.Connect(ctx, cfg.MongoURI, tracenoop.NewTracerProvider())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "integration tests require a reachable MongoDB (set TEST_MONGO_URI): %v\n", err)
 		os.Exit(1)
@@ -108,7 +109,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
-	app := server.New(cfg, client, noop.NewMeterProvider().Meter("test"), userHandler, news.NewHandler(newsService), adminHandler, forum.NewHandler(forumService))
+	app := server.New(cfg, client, noop.NewMeterProvider().Meter("test"), tracenoop.NewTracerProvider(), userHandler, news.NewHandler(newsService), adminHandler, forum.NewHandler(forumService))
 	testServer = httptest.NewServer(app.Handler())
 
 	code := m.Run()
