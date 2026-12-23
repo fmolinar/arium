@@ -6,7 +6,7 @@ This directory holds the Go code for Arium. It builds two independent programs f
 | Program | Entry point | What it does |
 |---|---|---|
 | **API** | `cmd/api` | HTTP JSON API: health check, user registration/login (JWT) and profile, and the news feed. Stores users and news in MongoDB. |
-| **News collector** | `cmd/collector` | Pulls DevOps/SRE/GitOps/DevSecOps news from RSS/Atom feeds and Hacker News three times a day, keeps 30 days of deduplicated articles on a volume, and syncs them into MongoDB. |
+| **News collector** | `cmd/collector` | Pulls DevOps/SRE/GitOps/DevSecOps/Networking news from RSS/Atom feeds and Hacker News three times a day, keeps 30 days of deduplicated articles on a volume, and syncs them into MongoDB. |
 
 The two never call each other: the collector writes articles to its volume and syncs them into MongoDB, and the
 API reads them from there.
@@ -16,7 +16,7 @@ flowchart LR
     browser["Browser<br/>React app"] -- "HTTPS / JSON<br/>Bearer JWT" --> api["API<br/>cmd/api"]
     api -- "users · news collections" --> mongo[("MongoDB")]
 
-    feeds["RSS / Atom feeds<br/>9 blogs"] --> collector["News collector<br/>cmd/collector"]
+    feeds["RSS / Atom feeds<br/>13 blogs"] --> collector["News collector<br/>cmd/collector"]
     hn["Hacker News<br/>Algolia search API"] --> collector
     collector --> volume[("collector_data volume<br/>raw · articles · state · runs")]
 
@@ -43,6 +43,7 @@ flowchart LR
 backend/
 ├── cmd/
 │   ├── api/main.go             # API entry point: config → Mongo → repositories/services/handlers → server
+│   ├── admin/main.go           # Creates an admin account, or promotes an existing one
 │   └── collector/
 │       ├── main.go             # Collector CLI: flags, run-once or schedule mode
 │       ├── config.go           # Loads and validates sources.json
@@ -58,7 +59,9 @@ backend/
 │   ├── telemetry/              # OpenTelemetry meter provider + Prometheus /metrics listener
 │   ├── server/                 # chi router, global middleware, /health, HTTP server
 │   ├── user/                   # User feature: model → repository → service → handler → routes
+│   ├── admin/                  # Admin overview: Grafana dashboards and Prometheus targets
 │   ├── news/                   # News feed: same layering; also the Mongo import used by the collector
+│   ├── forum/                  # Forum: categories, threads, flat replies, votes, news discussions
 │   └── collector/              # News pipeline: collect, normalize, tag, deduplicate, store, prune, schedule
 │       ├── rss/                # RSS/Atom source
 │       └── hackernews/         # Hacker News source
@@ -74,12 +77,32 @@ backend/
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/health` | – | `200 {"status":"healthy"}` if MongoDB answers a ping within 2s, else `503` |
-| `POST` | `/api/v1/users/register` | – | Create a user (`name`, `email`, `password`) and return `{token, user}` |
+| `GET` | `/api/v1/users/config` | – | `{turnstileSiteKey?}` for the sign-up and password pages |
+| `POST` | `/api/v1/users/register` | – | Create a user (`name`, `email`, `password`, `turnstileToken`), email a verification link, and return `{token, user}`. `400` if Turnstile rejects it, `503` if Cloudflare can't be reached |
 | `POST` | `/api/v1/users/login` | – | Check credentials and return `{token, user}` |
+| `POST` | `/api/v1/users/verify-email` | – | Redeem a verification link's `token`; returns the user, now `emailVerified` |
+| `POST` | `/api/v1/users/me/verification` | Bearer JWT | Email a new verification link (burst 3, then 1/min). `409` if already verified |
+| `POST` | `/api/v1/users/forgot-password` | – | `email`, `turnstileToken`. Emails a reset link if the address has an account; `202` either way |
+| `POST` | `/api/v1/users/reset-password` | – | `token`, `password`. Sets the password, marks the email verified, and returns `{token, user}` |
 | `GET` | `/api/v1/users/me` | Bearer JWT | Current user's profile |
 | `PATCH` | `/api/v1/users/me` | Bearer JWT | Update the current user's `name` |
-| `GET` | `/api/v1/news` | – | News, newest first: `{items, nextCursor}`. Query: `tag` (`devops`/`sre`/`gitops`/`devsecops`), `limit` (1–100, default 20), `cursor` (a previous `nextCursor`) |
+| `GET` | `/api/v1/admin/overview` | Bearer JWT, admin | `{grafana?: {url, dashboards, error?}, prometheus?: {url, targets, error?}}`, read from `GRAFANA_URL` / `PROMETHEUS_URL`. A tool is absent when unconfigured, and `error` is set when it's unreachable |
+| `GET` | `/api/v1/news` | – | News, newest first: `{items, nextCursor}`. Query: `tag` (`devops`/`sre`/`gitops`/`devsecops`/`networking`), `limit` (1–100, default 20), `cursor` (a previous `nextCursor`) |
+| `GET` | `/api/v1/forum/categories` | – | `{items: [{slug, threadCount, lastActivityAt?}]}`: `general`, then one per news topic. News discussions of untagged articles go to `general` |
+| `GET` | `/api/v1/forum/threads` | optional | `{pinned?, items, nextCursor}`. Query: `category`, `sort` (`active` default, `new`, `top`), `limit`, `cursor`. Pinned threads come on the first page only |
+| `GET` | `/api/v1/forum/threads/{id}` | optional | One thread; a deleted one is a placeholder |
+| `GET` | `/api/v1/forum/threads/{id}/replies` | optional | `{items, nextCursor}`, oldest first |
+| `GET` | `/api/v1/forum/articles/{articleID}` | optional | `{article, thread}` for a news article; `thread` is `null` until the first reply |
+| `POST` | `/api/v1/forum/threads` | Bearer JWT | Create a thread (`category`, `title` 5–120 chars, `body` ≤10,000 chars of Markdown) |
+| `POST` | `/api/v1/forum/threads/{id}/replies` | Bearer JWT | Reply (`body`). `409` if the thread is locked |
+| `POST` | `/api/v1/forum/articles/{articleID}/replies` | Bearer JWT | Reply to a news article, starting its thread: `{thread, reply}` |
+| `PATCH` | `/api/v1/forum/threads/{id}`, `/api/v1/forum/replies/{id}` | Bearer JWT, author | Edit within 15 minutes of posting |
+| `DELETE` | `/api/v1/forum/threads/{id}`, `/api/v1/forum/replies/{id}` | Bearer JWT, author or admin | Erase the text and author, leaving a placeholder |
+| `PUT`/`DELETE` | `/api/v1/forum/threads/{id}/vote`, `/api/v1/forum/replies/{id}/vote` | Bearer JWT | Upvote or withdraw: `{score, voted}`. Not on your own posts |
+| `PATCH` | `/api/v1/forum/threads/{id}/moderation` | Bearer JWT, admin | Set `pinned` and/or `locked` |
 
+Creating threads and replies, and voting, also need a confirmed email address (`403` until then).
+"optional" means the token is read if present (to fill in each post's `voted`) and ignored if missing or invalid.
 Errors are always `{"error": "<message>"}` with a matching status code.
 
 ### How a request flows
@@ -139,6 +162,30 @@ sequenceDiagram
 
 - **Auth uses JWT, not sessions.** The API stays stateless: tokens are HS256 with a 24-hour expiry and carry the
   user ID (`sub`) and a `role` claim. `middleware.Auth` is applied per route group, not globally.
+- **Sign-up** emails a link to confirm the address; `user.emailVerified` records it. Links carry a random 256-bit
+  token; only its SHA-256 is stored, in `user_tokens` with a TTL index, and each works once. A new link revokes
+  the previous one; verification links last 24 hours, reset links 1 hour. Email goes out after the response
+  (`internal/email`: Resend, or the log when `RESEND_API_KEY` is unset), so neither timing nor answers reveal
+  whether an address has an account. Turnstile (`internal/turnstile`) accepts an answer only for the form it was solved on (action `signup` or
+  `password_reset`) and only from `TURNSTILE_HOSTNAMES`, and fails closed: if Cloudflare can't be
+  reached, sign-up answers 503 rather than skipping the check. A password reset doesn't revoke JWTs already
+  issued, which stay valid until they expire (24 hours).
+- **Admins** are made only with `cmd/admin` (`go run ./cmd/admin -email ... -name ...`, or
+  `docker compose exec -it backend ./admin ...`), which needs direct database access; registration always
+  creates `user`s. Admin routes need the token's `admin` role (`middleware.RequireRole`) and re-read the role
+  from MongoDB, so a demotion takes effect immediately rather than when the token expires.
+- **The forum** (`internal/forum`) stores `forum_threads`, `forum_replies` and `forum_votes`. Authors are a
+  `{id, name}` snapshot taken when posting. Replies are flat. Each thread keeps `reply_count`, `score` and
+  `last_activity_at` on itself so lists need no joins; a vote is a document with a unique `(target_id, user_id)`
+  index, inserted or deleted, then the target's `score` is incremented. Those pairs of writes aren't
+  transactional, so a crash between them can leave a count off by one. A news discussion is a thread with an
+  `article` snapshot (unique index on `article.id`) and no author or body, created by its first reply, so it
+  outlives the article's expiry from the feed. Posting is limited to a burst of 5 then 5 a minute per user
+  (`middleware.RateLimitUser`), and other writes to 60 a minute. The frontend renders bodies as Markdown with
+  raw HTML and images off.
+- **The API never proxies Grafana or Prometheus.** Admins open them at their own hostnames behind Cloudflare
+  Access (see [`devops/docker/README.md`](../devops/docker/README.md#grafana-and-prometheus-from-the-internet));
+  the API only reads the dashboard list and scrape targets over the internal network.
 - **Configuration comes only from environment variables** (`internal/config`) and is passed down explicitly
   rather than read from globals. `JWT_SECRET` is required, and the API refuses to start without it.
 - **Graceful shutdown:** on SIGINT/SIGTERM, in-flight requests get up to 10 seconds to finish, then the Mongo
@@ -157,6 +204,13 @@ sequenceDiagram
 | `MONGO_DB` | `arium` | Database name |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `METRICS_ADDRESS` | empty = off | Serve Prometheus metrics at `/metrics` on this address, e.g. `:9464` (`:9464` in Compose) |
+| `GRAFANA_URL` | empty = off | Where the admin overview reads dashboards, e.g. `http://grafana:3000` (anonymous viewer access) |
+| `PROMETHEUS_URL` | empty = off | Where the admin overview reads scrape targets, e.g. `http://prometheus:9090` |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | empty = off | Cloudflare Turnstile on sign-up and password reset |
+| `TURNSTILE_HOSTNAMES` | `FRONTEND_URL`'s host | Comma-separated sites a Turnstile answer may come from |
+| `RESEND_API_KEY` | empty = log emails | Resend API key for verification and reset email |
+| `EMAIL_FROM` | `arium <no-reply@goarium.com>` | Sender address, on a domain verified in Resend |
+| `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL` | empty = no links | Public addresses the admin page links to, e.g. `https://grafana.goarium.com` |
 
 ### Logs and metrics
 
@@ -174,6 +228,8 @@ isn't reachable through the API port. Along with Go runtime and process metrics:
 | `http_server_request_duration_seconds` (histogram) | `http_request_method`, `http_route`, `http_response_status_code` | API request duration; its `_count` gives rate and errors |
 | `http_server_active_requests` | `http_request_method` | API requests in flight |
 | `db_client_operation_duration_seconds` (histogram) | `db_operation_name`, `db_collection_name`, ... | Duration of the API's MongoDB commands (otelmongo) |
+| `forum_posts_total` | `type` (`thread`, `reply`) | Forum posts created |
+| `forum_votes_total` | `action` (`add`, `remove`) | Forum votes cast or withdrawn |
 | `collector_runs_total` | `result` (`success`, `failure`) | Collector runs |
 | `collector_run_duration_seconds` (histogram) | `result` | Run duration, including storage and the MongoDB sync |
 | `collector_articles_written_total` | | New articles stored |
@@ -217,7 +273,7 @@ flowchart TB
     normalize --> age{"older than 7 days?"}
     age -- "yes" --> stale(["stale"])
     age -- "no" --> dedupRun["Dedup within the run<br/>by ID; first source wins"]
-    dedupRun --> tag["Tagger<br/>keyword rules → devops · sre · gitops · devsecops"]
+    dedupRun --> tag["Tagger<br/>keyword rules → devops · sre · gitops · devsecops · networking"]
 
     tag --> persist
 

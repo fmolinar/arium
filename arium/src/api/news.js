@@ -3,6 +3,7 @@ export const TOPICS = [
   { slug: 'sre', label: 'SRE' },
   { slug: 'gitops', label: 'GitOps' },
   { slug: 'devsecops', label: 'DevSecOps' },
+  { slug: 'networking', label: 'Networking' },
 ]
 
 // Relative URL: the Vite dev/preview server proxies /api to the backend (see

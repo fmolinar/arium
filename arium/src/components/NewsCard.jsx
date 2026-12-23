@@ -5,6 +5,7 @@ const TAG_LABELS = {
   sre: 'SRE',
   gitops: 'GitOps',
   devsecops: 'DevSecOps',
+  networking: 'Networking',
 }
 
 export default function NewsCard({ item, bookmarked, onToggleBookmark }) {
@@ -38,7 +39,7 @@ export default function NewsCard({ item, bookmarked, onToggleBookmark }) {
         <span>{item.source}</span>
 
         <div className="flex items-center gap-4">
-          <Link to="/forum" className="hover:text-accent">
+          <Link to={`/forum/news/${encodeURIComponent(item.id)}`} className="hover:text-accent">
             Discuss on forum
           </Link>
           <button

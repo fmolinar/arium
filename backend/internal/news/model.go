@@ -3,7 +3,7 @@ package news
 import "time"
 
 // Topic slugs, shared with the collector and the frontend.
-var Topics = []string{"devops", "sre", "gitops", "devsecops"}
+var Topics = []string{"devops", "sre", "gitops", "devsecops", "networking"}
 
 // Article is a news item as stored in MongoDB and served by the API. The JSON
 // field names match the collector's output and the frontend's news items.

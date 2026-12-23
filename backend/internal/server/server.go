@@ -11,7 +11,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
+	"github.com/fmolinar/arium/backend/internal/forum"
 	"github.com/fmolinar/arium/backend/internal/middleware"
 	"github.com/fmolinar/arium/backend/internal/news"
 	"github.com/fmolinar/arium/backend/internal/user"
@@ -25,14 +27,14 @@ type Server struct {
 
 // New builds the API server. HTTP metrics are recorded with meter, and a
 // span per request is started from tracer.
-func New(cfg config.Config, db *mongo.Client, meter metric.Meter, tracer trace.TracerProvider, userHandler *user.Handler, newsHandler *news.Handler) *Server {
+func New(cfg config.Config, db *mongo.Client, meter metric.Meter, tracer trace.TracerProvider, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler, forumHandler *forum.Handler) *Server {
 	server := &Server{
 		db: db,
 	}
 
 	server.httpServer = &http.Server{
 		Addr:              cfg.Address,
-		Handler:           server.routes(cfg, meter, tracer, userHandler, newsHandler),
+		Handler:           server.routes(cfg, meter, tracer, userHandler, newsHandler, adminHandler, forumHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -42,7 +44,7 @@ func New(cfg config.Config, db *mongo.Client, meter metric.Meter, tracer trace.T
 	return server
 }
 
-func (s *Server) routes(cfg config.Config, meter metric.Meter, tracer trace.TracerProvider, userHandler *user.Handler, newsHandler *news.Handler) http.Handler {
+func (s *Server) routes(cfg config.Config, meter metric.Meter, tracer trace.TracerProvider, userHandler *user.Handler, newsHandler *news.Handler, adminHandler *admin.Handler, forumHandler *forum.Handler) http.Handler {
 	router := chi.NewRouter()
 
 	router.Use(middleware.Tracing(tracer))
@@ -59,6 +61,8 @@ func (s *Server) routes(cfg config.Config, meter metric.Meter, tracer trace.Trac
 	router.Route("/api/v1", func(router chi.Router) {
 		router.Mount("/users", user.Routes(userHandler, cfg))
 		router.Mount("/news", news.Routes(newsHandler))
+		router.Mount("/admin", admin.Routes(adminHandler, cfg))
+		router.Mount("/forum", forum.Routes(forumHandler, cfg))
 	})
 
 	return router

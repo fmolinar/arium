@@ -34,6 +34,10 @@ observability/
 The metric names and labels, and what the API puts in its spans, are listed in
 [`backend/README.md`](../../backend/README.md#logs-and-metrics).
 
+To open them from the internet, publish them on the Cloudflare Tunnel behind Cloudflare Access; see
+[`devops/docker/README.md`](../docker/README.md#grafana-and-prometheus-from-the-internet). The site's `/admin` page
+lists these dashboards and Prometheus' scrape targets, read by the API over the compose network.
+
 ## Dashboards
 
 **Arium API** (the Grafana home dashboard) has a `Route` filter and shows:

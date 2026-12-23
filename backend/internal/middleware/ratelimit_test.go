@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/fmolinar/arium/backend/internal/config"
 )
 
 func TestRateLimit(t *testing.T) {
@@ -39,6 +41,39 @@ func TestRateLimit(t *testing.T) {
 	// Cloudflare's CF-Connecting-IP identifies a different client.
 	if code := send(map[string]string{"CF-Connecting-IP": "198.51.100.7"}); code != http.StatusOK {
 		t.Fatalf("other client behind Cloudflare: got %d, want 200", code)
+	}
+}
+
+func TestRateLimitUser(t *testing.T) {
+	cfg := config.Config{JWTSecret: "test-secret"}
+	handler := Logging(Auth(cfg)(RateLimitUser(10, 2)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))))
+
+	send := func(userID string) int {
+		token, err := NewToken(cfg, userID, "user")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req := httptest.NewRequest(http.MethodPost, "/threads", nil)
+		req.RemoteAddr = "192.0.2.1:1234" // everyone shares one address
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	for i := range 2 {
+		if code := send("alice"); code != http.StatusOK {
+			t.Fatalf("alice request %d within the burst: got %d", i+1, code)
+		}
+	}
+	if code := send("alice"); code != http.StatusTooManyRequests {
+		t.Fatalf("alice past the burst: got %d, want 429", code)
+	}
+
+	// Another user at the same address has a budget of their own.
+	if code := send("bob"); code != http.StatusOK {
+		t.Fatalf("bob behind the same address: got %d, want 200", code)
 	}
 }
 

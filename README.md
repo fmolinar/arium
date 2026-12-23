@@ -106,8 +106,9 @@ Plain `go test ./...` skips these (they're gated behind the `integration` build 
 
 ### News collector
 
-`backend/cmd/collector` is a CLI that pulls DevOps/SRE/GitOps/DevSecOps news from **RSS/Atom feeds** (Kubernetes,
-CNCF, Docker, Argo, Flux, OpenTelemetry, Grafana, OpenSSF, Google Security) and **Hacker News**, normalizes and
+`backend/cmd/collector` is a CLI that pulls DevOps/SRE/GitOps/DevSecOps/Networking news from **RSS/Atom feeds** (Kubernetes,
+CNCF, Docker, Argo, Flux, OpenTelemetry, Grafana, OpenSSF, Google Security, APNIC, ipSpace.net, Network World,
+Cloudflare) and **Hacker News**, normalizes and
 tags it, writes it to a directory, and syncs it into MongoDB for the API:
 
 ```text

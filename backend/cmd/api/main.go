@@ -9,12 +9,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fmolinar/arium/backend/internal/admin"
 	"github.com/fmolinar/arium/backend/internal/config"
 	"github.com/fmolinar/arium/backend/internal/database"
+	"github.com/fmolinar/arium/backend/internal/email"
+	"github.com/fmolinar/arium/backend/internal/forum"
 	"github.com/fmolinar/arium/backend/internal/logging"
 	"github.com/fmolinar/arium/backend/internal/news"
 	"github.com/fmolinar/arium/backend/internal/server"
 	"github.com/fmolinar/arium/backend/internal/telemetry"
+	"github.com/fmolinar/arium/backend/internal/turnstile"
 	"github.com/fmolinar/arium/backend/internal/user"
 )
 
@@ -70,16 +74,52 @@ func main() {
 		logging.Fatal("ensure user indexes", "error", err)
 	}
 
-	userHandler := user.NewHandler(user.NewService(userRepo, cfg))
+	userTokens := user.NewTokenStore(db.Database(cfg.MongoDatabase))
+	if err := userTokens.EnsureIndexes(ctx); err != nil {
+		logging.Fatal("ensure user token indexes", "error", err)
+	}
+
+	if cfg.ResendAPIKey == "" {
+		slog.Warn("RESEND_API_KEY is unset: account emails are logged, not sent")
+	}
+	if cfg.TurnstileSecretKey == "" {
+		slog.Warn("TURNSTILE_SECRET_KEY is unset: sign-up has no bot check")
+	}
+
+	userService := user.NewService(userRepo, userTokens, cfg,
+		email.New(cfg.ResendAPIKey, cfg.EmailFrom), turnstile.New(cfg.TurnstileSecretKey, cfg.TurnstileHostnames()))
+	userHandler := user.NewHandler(userService)
+
+	adminService, err := admin.NewService(cfg)
+	if err != nil {
+		logging.Fatal("set up admin overview", "error", err)
+	}
+
+	adminHandler := admin.NewHandler(adminService, userService)
 
 	newsRepo := news.NewRepository(db.Database(cfg.MongoDatabase))
 	if err := newsRepo.EnsureIndexes(ctx); err != nil {
 		logging.Fatal("ensure news indexes", "error", err)
 	}
 
-	newsHandler := news.NewHandler(news.NewService(newsRepo))
+	newsService := news.NewService(newsRepo)
+	newsHandler := news.NewHandler(newsService)
 
-	app := server.New(cfg, db, metrics.Meter("github.com/fmolinar/arium/backend/internal/server"), tracing.Provider(), userHandler, newsHandler)
+	forumRepo := forum.NewRepository(db.Database(cfg.MongoDatabase))
+	if err := forumRepo.EnsureIndexes(ctx); err != nil {
+		logging.Fatal("ensure forum indexes", "error", err)
+	}
+
+	forumService, err := forum.NewService(forumRepo, userService, newsService,
+		metrics.Meter("github.com/fmolinar/arium/backend/internal/forum"))
+	if err != nil {
+		logging.Fatal("set up forum", "error", err)
+	}
+
+	forumHandler := forum.NewHandler(forumService)
+
+	app := server.New(cfg, db, metrics.Meter("github.com/fmolinar/arium/backend/internal/server"), tracing.Provider(),
+		userHandler, newsHandler, adminHandler, forumHandler)
 
 	go func() {
 		slog.Info("API listening", "address", cfg.Address)

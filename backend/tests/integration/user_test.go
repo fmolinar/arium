@@ -12,6 +12,8 @@ type userDTO struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
 	Role  string `json:"role"`
+
+	EmailVerified bool `json:"emailVerified"`
 }
 
 type authResponse struct {

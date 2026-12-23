@@ -49,6 +49,21 @@ func TestDefaultTagger(t *testing.T) {
 			article: Article{Title: "FluxCD 2.5 released"},
 			want:    []string{TopicGitOps},
 		},
+		{
+			name:    "networking keywords",
+			article: Article{Title: "Route leak hits BGP peers", Summary: "RPKI and IPv6 adoption data"},
+			want:    []string{TopicNetworking},
+		},
+		{
+			name:    "switching and firewalls",
+			article: Article{Title: "Cisco ships a new data center network switch", Summary: "VXLAN EVPN and firewall offload"},
+			want:    []string{TopicNetworking},
+		},
+		{
+			name:    "plain network is not networking",
+			article: Article{Title: "Training a neural network on a social network"},
+			want:    []string{},
+		},
 	}
 
 	for _, tt := range tests {

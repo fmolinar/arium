@@ -2,12 +2,13 @@ package collector
 
 import "time"
 
-// Topic slugs shared with the frontend (arium/src/data/mockNews.js TOPICS).
+// Topic slugs shared with the frontend (arium/src/api/news.js TOPICS).
 const (
-	TopicDevOps    = "devops"
-	TopicSRE       = "sre"
-	TopicGitOps    = "gitops"
-	TopicDevSecOps = "devsecops"
+	TopicDevOps     = "devops"
+	TopicSRE        = "sre"
+	TopicGitOps     = "gitops"
+	TopicDevSecOps  = "devsecops"
+	TopicNetworking = "networking"
 )
 
 // Article is the normalized shape every source is converted into. The JSON

@@ -30,14 +30,19 @@ type User struct {
 	Email        string        `bson:"email"         json:"email"`
 	PasswordHash string        `bson:"password_hash" json:"-"`
 	Role         string        `bson:"role"          json:"role"`
-	CreatedAt    time.Time     `bson:"created_at"     json:"createdAt"`
-	UpdatedAt    time.Time     `bson:"updated_at"     json:"updatedAt"`
+	// EmailVerified is set once the user follows the link emailed at
+	// sign-up (or resets their password, which proves the same thing).
+	EmailVerified bool      `bson:"email_verified" json:"emailVerified"`
+	CreatedAt     time.Time `bson:"created_at"     json:"createdAt"`
+	UpdatedAt     time.Time `bson:"updated_at"     json:"updatedAt"`
 }
 
 type RegisterRequest struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	// TurnstileToken is the browser's Cloudflare Turnstile answer.
+	TurnstileToken string `json:"turnstileToken"`
 }
 
 type LoginRequest struct {
@@ -47,6 +52,26 @@ type LoginRequest struct {
 
 type UpdateProfileRequest struct {
 	Name string `json:"name"`
+}
+
+type VerifyEmailRequest struct {
+	Token string `json:"token"`
+}
+
+type ForgotPasswordRequest struct {
+	Email          string `json:"email"`
+	TurnstileToken string `json:"turnstileToken"`
+}
+
+type ResetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
+// ConfigResponse is what the sign-up and password pages need to know.
+type ConfigResponse struct {
+	// TurnstileSiteKey is empty when Turnstile is off.
+	TurnstileSiteKey string `json:"turnstileSiteKey,omitempty"`
 }
 
 type AuthResponse struct {
@@ -75,11 +100,27 @@ func (r *RegisterRequest) validate() string {
 	if addr, err := mail.ParseAddress(r.Email); err != nil || addr.Address != r.Email {
 		return "email is invalid"
 	}
-	if len(r.Password) < minPasswordLen || len(r.Password) > maxPasswordLen {
+	return validatePassword(r.Password)
+}
+
+func validatePassword(password string) string {
+	if len(password) < minPasswordLen || len(password) > maxPasswordLen {
 		return "password must be 8 to 72 characters"
 	}
 
 	return ""
+}
+
+func (r *ForgotPasswordRequest) normalize() {
+	r.Email = normalizeEmail(r.Email)
+}
+
+func (r *ResetPasswordRequest) validate() string {
+	if r.Token == "" {
+		return "token is required"
+	}
+
+	return validatePassword(r.Password)
 }
 
 func (r *LoginRequest) normalize() {

@@ -187,3 +187,18 @@ func (r *Repository) List(ctx context.Context, q ListQuery) ([]Article, error) {
 
 	return articles, nil
 }
+
+// FindByID returns the article with id, or ErrNotFound.
+func (r *Repository) FindByID(ctx context.Context, id string) (*Article, error) {
+	var a Article
+
+	err := r.collection.FindOne(ctx, bson.M{"_id": id}).Decode(&a)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &a, nil
+}

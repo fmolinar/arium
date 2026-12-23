@@ -10,9 +10,12 @@ const SECTIONS = [
       <List
         items={[
           'No ads, no analytics or tracking scripts, and no cookies.',
+          'Signing up and resetting a password run Cloudflare Turnstile, a bot check, on those pages only.',
           'Our servers log basic request details (such as your IP address) for 14 days to keep the site running and secure.',
           'If you create an account, we store your name, email address and a hashed password.',
-          'Your theme and bookmarks stay in your own browser.',
+          'We email you only to confirm your address and to reset your password, never marketing.',
+          'Forum posts are public and show your account name, never your email address.',
+          'Your theme, bookmarks and sign-in token stay in your own browser.',
           'We don’t sell or share your data for marketing.',
         ]}
       />
@@ -50,9 +53,32 @@ const SECTIONS = [
         <p>
           <span className="text-text-h">Account data.</span> If you register, we store your name,
           email address, a one-way bcrypt hash of your password (never the password itself), your
-          role, and when the account was created and updated. We use them to sign you in and run
-          your account. Signing in gives you a token that expires after 24 hours. We don&apos;t
-          send marketing email.
+          role, whether you&apos;ve confirmed your email address, and when the account was created
+          and updated. We use them to sign you in and run your account. Signing in gives you a token that expires after 24 hours, which your browser
+          keeps in local storage until you sign out or it expires.
+        </p>
+        <p>
+          <span className="text-text-h">Account email.</span> When you sign up, and when you ask for
+          one, we email a link to confirm your address. If you forget your password, we email a link
+          to reset it. Each link works once and expires (24 hours to confirm, 1 hour to reset); we
+          store only a hash of it, deleted once used or expired. We don&apos;t send marketing email.
+        </p>
+        <p>
+          <span className="text-text-h">Bot check.</span> The sign-up and password-reset forms use
+          Cloudflare Turnstile to tell people from automated sign-ups. While you&apos;re on those
+          pages, Turnstile runs in your browser, collects signals about it and your device, and sends
+          them to Cloudflare, which tells our server whether the check passed. We use that to keep the
+          site free of spam accounts, which is our legitimate interest. Turnstile isn&apos;t loaded on
+          any other page.
+        </p>
+        <p>
+          <span className="text-text-h">Forum posts and votes.</span> When you post in the forum,
+          we store what you wrote, your account ID and name, and when you posted or edited it.
+          Posts are public: anyone can see them with your name, but never your email address. We
+          also store which posts you upvoted, so you can&apos;t vote twice; others see only the
+          totals. Deleting a post erases its text and your name from our database; a placeholder
+          stays so the replies around it make sense. We count posts and votes in aggregate to
+          monitor the service.
         </p>
         <p>
           <span className="text-text-h">News content.</span> The news feed is built from public
@@ -66,10 +92,14 @@ const SECTIONS = [
     heading: 'Cookies and browser storage',
     body: (
       <p>
-        We don&apos;t set cookies. The site saves your light/dark theme choice and your bookmarked
-        articles in your browser&apos;s local storage, so they&apos;re never sent to us. Clearing
-        your browser&apos;s site data removes them. Fonts are served from our own server, so
-        loading the site doesn&apos;t contact a font provider.
+        We don&apos;t set cookies. On the sign-up and password-reset pages only, the Turnstile check
+        runs in a frame served by Cloudflare (challenges.cloudflare.com), under Cloudflare&apos;s own
+        privacy policy. The site saves your light/dark theme choice and your bookmarked
+        articles in your browser&apos;s local storage, so they&apos;re never sent to us. If you sign
+        in, your sign-in token and basic profile (name, email, role) are kept there too, and the
+        token is sent with your account requests. Signing out or clearing your browser&apos;s site
+        data removes them. Fonts are served from our own server, so loading the site doesn&apos;t
+        contact a font provider.
       </p>
     ),
   },
@@ -82,7 +112,9 @@ const SECTIONS = [
         <List
           items={[
             'Cloudflare, which carries traffic between your browser and our server (and so sees your IP address and requests) and may filter malicious traffic;',
-            'MongoDB Atlas, a hosted database that may store account data and news;',
+            'MongoDB Atlas, a hosted database that may store account data, forum posts and news;',
+            'Cloudflare Turnstile, which checks sign-up and password-reset requests for bots;',
+            'Resend, which delivers our account email and so receives your email address and the message;',
             'the server that hosts the site, operated by us.',
           ]}
         />
@@ -103,8 +135,9 @@ const SECTIONS = [
     body: (
       <p>
         Request logs and traces are deleted automatically after 14 days. Account data is kept
-        until you ask us to delete your account. Aggregated metrics contain no personal data and
-        expire after 30 days.
+        until you ask us to delete your account. Forum posts stay until you or a moderator delete
+        them; when we delete an account on request, we also erase the text and name of its posts
+        and its votes. Aggregated metrics contain no personal data and expire after 30 days.
       </p>
     ),
   },
@@ -134,8 +167,7 @@ const SECTIONS = [
     body: (
       <p>
         Passwords are stored only as bcrypt hashes, traffic to the site is encrypted with HTTPS,
-        and internal services such as the database and metrics aren&apos;t exposed through the
-        public site. No system is perfectly secure, so we can&apos;t guarantee absolute security.
+        internal services such as the database and metrics aren&apos;t exposed through the public site. No system is perfectly secure, so we can&apos;t guarantee absolute security.
       </p>
     ),
   },

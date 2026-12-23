@@ -71,8 +71,8 @@ Prometheus scrapes them every 15s, and Grafana reads Prometheus. Their configura
 are mounted read-only from [`devops/observability`](../observability). Both publish their ports on 127.0.0.1 only.
 
 The backend sends a trace of every request to Tempo, and Alloy ships the stdout of every `arium-*` container to
-Loki. Alloy reaches Docker only through `docker-socket-proxy`, which allows listing containers and reading their
-logs and refuses everything else. Prometheus evaluates the SLO and availability rules and sends alerts to
+Loki. Alloy reaches Docker only through `docker-socket-proxy`, which allows read-only requests about containers
+(list, inspect, logs) and networks, and refuses everything else. Alloy finds no containers if networks are refused. Prometheus evaluates the SLO and availability rules and sends alerts to
 Alertmanager. Loki and Tempo keep 14 days, Prometheus 30 (see the Privacy Policy before changing either).
 
 ## Images
@@ -105,9 +105,18 @@ Compose reads `devops/docker/.env`, which is gitignored. Copy [`.env.example`](.
 | `GRAFANA_ADMIN_PASSWORD` | grafana | `admin` | Password for the `admin` user. Applied when `grafana_data` is first created |
 | `PROMETHEUS_RETENTION` | prometheus | `30d` | How long Prometheus keeps metrics. The SLOs are measured over 30 days |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | backend | `http://tempo:4318` | Where the API sends traces. Set it empty to turn tracing off |
+| `GRAFANA_PUBLIC_URL` | grafana, backend | `http://localhost:3001` | Where browsers open Grafana: its root URL and the admin page's links. See [below](#grafana-and-prometheus-from-the-internet) |
+| `PROMETHEUS_PUBLIC_URL` | prometheus, backend | `http://localhost:9090` | Where browsers open Prometheus: its external URL and the admin page's links |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | backend | – | Cloudflare Turnstile on sign-up and password reset. Unset = no bot check. See [below](#sign-up-email-and-bot-check) |
+| `RESEND_API_KEY` | backend | – | Sends verification and password-reset email through Resend. Unset = emails are written to the backend log instead |
+| `EMAIL_FROM` | backend | `arium <no-reply@goarium.com>` | Sender, on a domain verified in Resend |
+| `COMPOSE_PROFILES` | compose | – | `tunnel` starts the `cloudflared` service |
+| `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | – | Token of a tunnel used only by this stack |
 
-The backend's `ADDRESS` and `FRONTEND_URL` are set in `compose.yaml` itself. In CI the deploy job takes `JWT_SECRET`
-and `MONGO_URI` from the GitHub secrets of the same names.
+The backend's `ADDRESS` and `FRONTEND_URL` are set in `compose.yaml` itself. In CI the deploy job takes `JWT_SECRET`,
+`MONGO_URI`, `GRAFANA_ADMIN_PASSWORD`, `CLOUDFLARE_TUNNEL_TOKEN`, `TURNSTILE_SECRET_KEY` and `RESEND_API_KEY` from
+the GitHub secrets of the same names, and `GRAFANA_PUBLIC_URL`, `PROMETHEUS_PUBLIC_URL`, `TURNSTILE_SITE_KEY` and
+`EMAIL_FROM` from the repo variables. It turns on the `tunnel` profile only when the token secret is set.
 
 ## Commands
 
@@ -126,6 +135,9 @@ docker compose logs -f collector            # runs, and the next scheduled time
 docker compose run --rm collector -once     # collect right now, alongside the scheduler
 docker run --rm -v docker_collector_data:/data alpine ls -R /data   # browse the volume
 
+# Site admin: sees dashboards and scrape targets at http://localhost:3000/admin
+docker compose exec -it backend ./admin -email you@example.com -name "Your Name"   # create or promote
+
 # Observability
 open http://localhost:3001                  # Grafana (admin / GRAFANA_ADMIN_PASSWORD): Arium folder
 open http://localhost:9090/targets          # Prometheus scrape targets: all should be UP
@@ -138,10 +150,59 @@ docker compose logs backend | jq 'select(.msg == "request")'   # logs are JSON l
 Volume names get the Compose project name as a prefix (by default `docker`, the directory name), which is why the
 collector volume appears as `docker_collector_data`.
 
+## Grafana and Prometheus from the internet
+
+Both stay bound to 127.0.0.1. To open them from elsewhere, publish them as their own hostnames on the Cloudflare
+Tunnel and put a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-apps/)
+policy in front, so Cloudflare checks who you are before any request reaches the Mac. Nothing in this repo
+authenticates them: Prometheus has no login at all, and Grafana lets anonymous visitors view dashboards (so the
+API can list them for the admin page, and so you don't sign in twice). **Create the Access application before the
+tunnel route**, or the dashboards are public for as long as they're unprotected.
+
+In the Cloudflare dashboard (Zero Trust):
+
+1. **Access → Applications → Add → Self-hosted.** Add both hostnames, e.g. `grafana.goarium.com` and
+   `prometheus.goarium.com`, with a policy that allows only your identity (Action *Allow*, Include *Emails* →
+   your address, or a GitHub login method restricted to your account). Keep the session short, e.g. 24h.
+2. **Networks → Tunnels → (a tunnel of this stack's own) → Public hostnames → Add**: `http://grafana:3000` and
+   `http://prometheus:9090`, reached over the compose network by the `cloudflared` service (profile `tunnel`,
+   `CLOUDFLARE_TUNNEL_TOKEN`). That's how `goarium.com` does it. Don't reuse a tunnel shared with another project:
+   connectors sharing a token are replicas, so this one would also get that project's traffic and fail it.
+3. Set `GRAFANA_PUBLIC_URL` and `PROMETHEUS_PUBLIC_URL` to the `https://` hostnames: in `.env` locally, or as the
+   repository variables of the same names, which the deploy job passes to compose. Grafana needs its root URL to
+   match, or its redirects and CSRF check fail.
+4. Check from a private window: each hostname should show Cloudflare's sign-in page first, and `curl -I` on it
+   should get a redirect to `<team>.cloudflareaccess.com`, never a 200 from Grafana or Prometheus.
+
+The site's `/admin` page (for accounts made with `./admin`) doesn't proxy either tool: the API queries them over
+the compose network for the dashboard list and target health, and links to the public hostnames.
+
+## Sign-up email and bot check
+
+Sign-up emails a link to confirm the address, and "Forgot password?" emails a reset link, both through
+[Resend](https://resend.com). Sign-up and the reset request also pass a
+[Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check. Without the keys below, everything still
+works locally: there's no bot check, and each email (link included) is written to the backend's log, so
+`docker compose logs backend | grep "email not sent"` gives you the link.
+
+1. **Resend:** create an account, then **Domains → Add domain** `goarium.com`. Add the DNS records it lists (SPF,
+   DKIM and, if offered, a return-path `MX`) in Cloudflare DNS, *DNS only* (grey cloud), and wait for *Verified*.
+   **API Keys → Create**, with *Sending access* restricted to that domain.
+2. **Turnstile:** in the Cloudflare dashboard, **Turnstile → Add widget**, hostnames `goarium.com` and `localhost`,
+   mode *Managed*. Copy the site key and secret key.
+3. Set them as repository secrets `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY`, and repository variables
+   `TURNSTILE_SITE_KEY` and `EMAIL_FROM` (e.g. `arium <no-reply@goarium.com>`); or in `.env` locally. The deploy
+   job passes them to compose.
+
+Links in the emails point at `FRONTEND_URL`. The app's Content-Security-Policy (`arium/vite.config.js`) allows
+Turnstile's script and frame from `challenges.cloudflare.com`, which the sign-up and password pages load.
+
 ## Caveats
 
-- Grafana's admin password defaults to `admin`. Grafana and Prometheus listen only on 127.0.0.1, but set
-  `GRAFANA_ADMIN_PASSWORD` anyway if the host is shared.
+- Grafana's admin password defaults to `admin`. Grafana and Prometheus publish ports on 127.0.0.1 only, but the
+  `cloudflared` service can route public hostnames to them (`grafana:3000`, `prometheus:9090`). Put those behind a
+  Cloudflare Access policy, since Prometheus has no auth at all and Grafana lets anyone who reaches it view
+  dashboards without signing in, and set `GRAFANA_ADMIN_PASSWORD`.
 - MongoDB has no authentication, so it's published on 127.0.0.1:27017 only, like the API on 127.0.0.1:8080. Only the
   app's port 3000 listens on all interfaces, for the Cloudflare Tunnel connector to reach through `host.docker.internal`.
 - `depends_on: mongo` only orders startup; mongo and backend have no healthcheck. The backend can start before MongoDB accepts

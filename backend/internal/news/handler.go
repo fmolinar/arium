@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/fmolinar/arium/backend/pkg/response"
 )
@@ -45,7 +46,7 @@ func parseListQuery(r *http.Request) (ListQuery, string) {
 	q := ListQuery{Tag: params.Get("tag"), Limit: defaultLimit}
 
 	if q.Tag != "" && !slices.Contains(Topics, q.Tag) {
-		return q, "tag must be one of devops, sre, gitops, devsecops"
+		return q, "tag must be one of " + strings.Join(Topics, ", ")
 	}
 
 	if v := params.Get("limit"); v != "" {

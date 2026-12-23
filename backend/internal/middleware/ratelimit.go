@@ -28,6 +28,23 @@ type rateClient struct {
 // Clients are told apart by clientIP, so mount it after Logging. Limits are
 // per process, which is fine for a single API instance.
 func RateLimit(perMinute, burst int) func(http.Handler) http.Handler {
+	return rateLimit(perMinute, burst, clientIP)
+}
+
+// RateLimitUser is RateLimit keyed by the signed-in user rather than the
+// client address, for writes behind Auth, so users behind one address (an
+// office, a carrier NAT) don't share a budget. Requests without a user ID
+// fall back to the client address.
+func RateLimitUser(perMinute, burst int) func(http.Handler) http.Handler {
+	return rateLimit(perMinute, burst, func(r *http.Request) string {
+		if id, ok := UserID(r.Context()); ok && id != "" {
+			return "user:" + id
+		}
+		return clientIP(r)
+	})
+}
+
+func rateLimit(perMinute, burst int, key func(*http.Request) string) func(http.Handler) http.Handler {
 	every := time.Minute / time.Duration(perMinute)
 	retryAfter := strconv.Itoa(int(math.Ceil(every.Seconds())))
 
@@ -63,7 +80,7 @@ func RateLimit(perMinute, burst int) func(http.Handler) http.Handler {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !allow(clientIP(r)) {
+			if !allow(key(r)) {
 				w.Header().Set("Retry-After", retryAfter)
 				response.Error(w, http.StatusTooManyRequests, "too many requests, try again later")
 				return

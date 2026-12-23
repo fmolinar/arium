@@ -11,7 +11,7 @@ type Tagger struct {
 	rules map[string]*regexp.Regexp
 }
 
-// DefaultTagger returns a Tagger with keyword rules for the four site topics.
+// DefaultTagger returns a Tagger with keyword rules for the site topics.
 func DefaultTagger() *Tagger {
 	return NewTagger(map[string][]string{
 		TopicDevOps: {
@@ -32,6 +32,17 @@ func DefaultTagger() *Tagger {
 			`devsecops`, `cve-\d{4}-\d+`, `vulnerabilit(y|ies)`, `supply[- ]chain`,
 			`sbom`, `sigstore`, `cosign`, `exploit(ed|s)?`, `cisa`, `zero-day`,
 			`ransomware`, `security advisory`,
+		},
+		TopicNetworking: {
+			// Plain "network" and "switch" are left out: "neural network" and
+			// "switch to Rust" are too common.
+			`networking`, `network engineer(s|ing)?`, `routers?`, `routing`,
+			`network switch(es)?`, `ethernet`, `vlans?`, `vxlan`, `evpn`, `mpls`,
+			`ospf`, `bgp`, `rpki`, `spanning tree`, `sd-wan`, `wi-?fi`,
+			`dns(sec)?`, `dhcp`, `ipv[46]`, `tcp`, `udp`, `quic`, `http/3`,
+			`anycast`, `peering`, `ixps?`, `cdns?`, `ddos`, `firewalls?`,
+			`vpns?`, `wireguard`, `load balanc(er|ers|ing)`, `wireshark`,
+			`packet (loss|capture)`, `cisco`, `juniper`, `arista`,
 		},
 	})
 }
