@@ -4,16 +4,13 @@
 # never share containers, networks, volumes or images with production
 # (compose.yaml) or with each other.
 #
-# Production data, read-only: the backend talks only to this stack's own mongo,
-# which the seed service fills with a copy of production's database. The only
-# thing that connects to production is that seed's mongodump, with
-# SOURCE_MONGO_URI, which should be a user with the read role only. Whatever a
-# reviewer does in the preview (sign up, post, vote) changes the copy, and the
-# next deploy of the PR replaces the copy with a fresh one.
+# Mock data: the backend talks only to this stack's own mongo, which the seed
+# service (backend/cmd/seed) wipes and refills with mock accounts, news and
+# forum posts on every deploy. Nothing connects to production.
 #
 # No email is sent (no RESEND_API_KEY: emails, links included, go to the
-# backend's log), there's no Turnstile check, no collector (the news comes with
-# the copy), and no observability stack.
+# backend's log), there's no Turnstile check, no collector (the news is mock
+# data too), and no observability stack.
 
 x-logging: &default-logging
   driver: json-file
@@ -68,8 +65,7 @@ services:
       - TURNSTILE_SECRET_KEY=
       - RESEND_API_KEY=
 
-  # Holds the copy of production's data. No published port: it has no
-  # authentication and the copy includes user accounts.
+  # Holds the mock data. No published port: it has no authentication.
   mongo:
     image: mongo:latest
     restart: unless-stopped
@@ -82,38 +78,20 @@ services:
       start_period: 20s
       retries: 10
 
-  # Copies production's database into this stack's mongo, replacing the
-  # collections it holds. One-off, only started by name:
+  # Drops the database and fills it with mock data (backend/cmd/seed). One-off,
+  # only started by name:
   #   docker compose -f compose.preview.yaml -p arium-pr-<n> run --rm seed
-  # user_tokens (one-time verification and reset tokens) isn't copied.
+  # Sign in as admin@arium.test, grace@arium.test, ... with "preview-password".
   seed:
-    image: mongo:latest
+    image: arium-preview-backend:${PREVIEW_ID:?PREVIEW_ID must be set, e.g. pr-42}
     profiles: [seed]
     depends_on:
       mongo:
         condition: service_healthy
+    entrypoint: ["./seed", "-reset"]
     environment:
-      # Checked when the seed runs, not when compose loads the file, so other
-      # commands (logs, ps, down) work without it.
-      - SOURCE_MONGO_URI=${SOURCE_MONGO_URI:-}
+      - MONGO_URI=mongodb://mongo:27017
       - MONGO_DB=${MONGO_DB:-arium}
-    # The URI goes in a config file rather than on the command line, so it
-    # doesn't show up in the process list.
-    entrypoint:
-      - bash
-      - -euo
-      - pipefail
-      - -c
-      - |
-        : "$${SOURCE_MONGO_URI:?set SOURCE_MONGO_URI to a read-only connection string for production}"
-        umask 077
-        printf 'uri: "%s"\n' "$$SOURCE_MONGO_URI" > /tmp/source.yaml
-        mongodump --config=/tmp/source.yaml --db="$$MONGO_DB" \
-          --excludeCollection=user_tokens --gzip --archive=/tmp/source.archive
-        rm /tmp/source.yaml
-        mongorestore --uri=mongodb://mongo:27017 --gzip --archive=/tmp/source.archive \
-          --nsInclude="$$MONGO_DB.*" --drop
-        echo "Copied $$MONGO_DB from production"
 
 volumes:
   mongo_data:

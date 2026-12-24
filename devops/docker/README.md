@@ -207,10 +207,12 @@ Every pull request from a branch of this repo is tested and then deployed on the
 - **What:** the PR merged into its base, built into `arium-preview-react:pr-<n>` and `arium-preview-backend:pr-<n>`,
   run as Compose project `arium-pr-<n>` from `compose.preview.yaml`: app, backend and a mongo of its own. No
   collector, Grafana or Prometheus; `check-configs.sh` still validates the observability configs.
-- **Data:** each deploy replaces the preview's mongo with a copy of production's database (every collection but
-  `user_tokens`). The backend never gets a production connection string, so whatever you do in the preview (sign
-  up, post, vote, edit as admin) changes only the copy, and the next push to the PR starts from a fresh copy.
-  Production accounts can sign in with their usual passwords; sessions don't carry over (different `JWT_SECRET`).
+- **Data:** mock data only, from `backend/cmd/seed`: accounts, a dozen news articles across every topic, and forum
+  threads with replies, votes, a pinned post and a news discussion. Each deploy drops the preview's database and
+  seeds it again, so whatever you do in the preview is gone on the next push. Nothing in a preview connects to
+  production. Sign in with password `preview-password` as `admin@arium.test` (admin), `grace@arium.test`,
+  `linus@arium.test`, `margaret@arium.test`, or `nora@arium.test` (unverified, so it sees the resend banner and
+  can't post).
 - **Email:** never sent. Verification and reset links are in the backend's log:
   `docker logs arium-pr-<n>-backend-1 2>&1 | grep "email not sent"`.
 - **Cleanup:** closing or merging the PR removes the stack, its volume and its images. If the runner was offline
@@ -218,22 +220,21 @@ Every pull request from a branch of this repo is tested and then deployed on the
 
 One-time setup:
 
-1. **Read-only Atlas user.** In Atlas, **Database Access → Add new database user**, built-in role *Only read any
-   database*, or a custom role with `read` on `arium` only. Its connection string (no write access, so a mistake
-   can't modify production) goes in a secret `PREVIEW_SOURCE_MONGO_URI` of a GitHub environment named `preview`
-   (**Settings → Environments**; the first run creates it). The Mac's IP is already on the Atlas access list.
-2. Optional: `PREVIEW_JWT_SECRET` in the same environment (`openssl rand -hex 32`), so sessions survive a redeploy;
-   variables `PREVIEW_HOST` (if browsers reach the Mac by a name other than its Bonjour `.local` one),
-   `PREVIEW_PORT_BASE` (default 4000) and `PREVIEW_SOURCE_MONGO_DB` (default `arium`).
-3. **Keep forks off the runner.** The repo is public and the runner is the production machine. The workflow skips
+1. Optional: `PREVIEW_JWT_SECRET` in a GitHub environment named `preview` (`openssl rand -hex 32`; the first run
+   creates the environment), so sessions survive a redeploy; variables `PREVIEW_HOST` (if browsers reach the Mac by a
+   name other than its Bonjour `.local` one) and `PREVIEW_PORT_BASE` (default 4000).
+2. **Keep forks off the runner.** The repo is public and the runner is the production machine. The workflow skips
    PRs from forks, but a fork's PR can edit the workflow itself, so in **Settings → Actions → General → Approval
    for running fork pull request workflows** choose *Require approval for all external contributors*, and don't
    approve runs you haven't read.
-4. If LAN browsers can't connect, allow incoming connections for Docker in **System Settings → Network →
+3. If LAN browsers can't connect, allow incoming connections for Docker in **System Settings → Network →
    Firewall → Options**.
 
-Anyone on the LAN can open a preview, over plain HTTP, and it holds a copy of user data (names, emails, password
-hashes, forum posts). Use it on a network you trust.
+Anyone on the LAN can open a preview, over plain HTTP. It holds only mock data, but don't type a real password
+into it.
+
+To get the same mock data locally: `cd backend && go run ./cmd/seed -reset` (drops the `arium` database at
+`MONGO_URI` first, and refuses `mongodb+srv://` URIs).
 
 ## Caveats
 

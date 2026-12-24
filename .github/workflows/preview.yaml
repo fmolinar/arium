@@ -2,13 +2,10 @@ name: PR preview on the LAN
 
 # Every pull request gets its own copy of the app on the Mac, reachable from
 # browsers on the LAN at http://<mac>.local:<4000 + PR number>, built from the
-# PR merged into its base and serving a fresh copy of production's data. Each
-# push redeploys it; closing the PR (merged or not) removes it. See
+# PR merged into its base and serving mock data (backend/cmd/seed), reset on
+# every deploy. Each push redeploys it; closing the PR (merged or not) removes
+# it. Nothing in a preview connects to production. See
 # devops/docker/README.md, "PR previews on the LAN".
-#
-# Production is only ever read: the preview's backend talks to its own mongo,
-# and the copy is made with PREVIEW_SOURCE_MONGO_URI, which should be an Atlas
-# user with the read role only.
 
 on:
   pull_request:
@@ -50,10 +47,6 @@ jobs:
         working-directory: ./devops/docker
     env:
       COMPOSE_FILE: compose.preview.yaml
-      # Read-only connection string for production's Mongo (Atlas), used only
-      # by the seed service's mongodump.
-      SOURCE_MONGO_URI: ${{ secrets.PREVIEW_SOURCE_MONGO_URI }}
-      MONGO_DB: ${{ vars.PREVIEW_SOURCE_MONGO_DB || 'arium' }}
       # Signs the preview's sessions; never production's JWT_SECRET. Unset,
       # each deploy makes a random one (and signs everyone out).
       JWT_SECRET: ${{ secrets.PREVIEW_JWT_SECRET }}
@@ -65,12 +58,8 @@ jobs:
       - name: Use a Docker config without the Keychain helper
         run: ${{ github.workspace }}/.github/scripts/docker-config-no-keychain.sh
 
-      - name: Check the production copy's credentials
+      - name: Pick a JWT secret
         run: |
-          if [ -z "$SOURCE_MONGO_URI" ]; then
-            echo "::error::Set the PREVIEW_SOURCE_MONGO_URI secret (preview environment): a connection string for an Atlas user with only the read role on $MONGO_DB."
-            exit 1
-          fi
           if [ -z "$JWT_SECRET" ]; then
             secret="$(openssl rand -hex 32)"
             echo "::add-mask::$secret"
@@ -115,7 +104,7 @@ jobs:
       - name: Start Mongo
         run: docker compose up -d --wait mongo
 
-      - name: Copy production data (read-only)
+      - name: Load mock data
         run: docker compose run --rm seed
 
       - name: Deploy preview
@@ -149,7 +138,9 @@ jobs:
             echo "- On the LAN: <$URL>"
             [ -n "$IP_URL" ] && echo "- By IP: <$IP_URL>"
             echo
-            echo "Serving a copy of production's \`$MONGO_DB\` database taken at $(date -u '+%Y-%m-%d %H:%M UTC'); changes made in the preview stay in the copy. Emails are written to the backend log, not sent:"
+            echo "Serving mock data, reset on every deploy. Sign in as \`admin@arium.test\` (admin), \`grace@arium.test\`, \`linus@arium.test\`, \`margaret@arium.test\` or \`nora@arium.test\` (unverified), password \`preview-password\`."
+            echo
+            echo "Emails are written to the backend log, not sent:"
             echo
             echo '```sh'
             echo "docker logs -f $COMPOSE_PROJECT_NAME-backend-1"

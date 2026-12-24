@@ -26,6 +26,7 @@ go test ./... -run TestName                             # single unit test
 go test -tags=integration ./tests/integration/...        # integration tests, needs a reachable MongoDB
 
 go run ./cmd/admin -email you@example.com -name "Name"   # create or promote an admin (prompts for a password)
+go run ./cmd/seed -reset                                 # drop the local database and fill it with mock data
 
 go run ./cmd/collector -dry-run                          # news collector: fetch live sources, print NDJSON only
 go run ./cmd/collector                                   # run once, write to ./data (gitignored)
@@ -288,13 +289,15 @@ restart of Loki, Tempo and Grafana. There is no separate frontend CI job yet.
 `.github/workflows/preview.yaml` runs on every PR from a branch of this repo (forks are skipped): the same `test.yaml`,
 then deploys the PR (merged into its base) as its own Compose project `arium-pr-<n>` from
 `devops/docker/compose.preview.yaml` (app, backend, mongo only; images `arium-preview-*:pr-<n>`), published on all
-interfaces at port `4000 + n` so LAN browsers open `http://<mac>.local:<port>`. It reads production but never writes
-it: the preview backend uses its own mongo, which the `seed` service fills each deploy with a `mongodump` of
-production (minus `user_tokens`) made with `PREVIEW_SOURCE_MONGO_URI`, a read-only Atlas user (`preview`
-environment). No email is sent, no Turnstile, no collector or observability, and `JWT_SECRET` is
-`PREVIEW_JWT_SECRET` (else random per deploy), never production's. It also runs `check-configs.sh` under its own
-project. Closing the PR removes the stack, its volume and images. Never give the preview a production URI with
-write access, and never publish its mongo port: the copy holds user accounts.
+interfaces at port `4000 + n` so LAN browsers open `http://<mac>.local:<port>`. It uses mock data only and never
+connects to production: each deploy runs the `seed` service (`backend/cmd/seed`, built into the backend image), which
+drops the preview's own mongo and refills it through the feature services (`internal/seed`: accounts `*@arium.test`
+with password `preview-password`, articles linking to example.com, forum threads/replies/votes, a pinned post and a
+news discussion). `cmd/seed` needs `-reset` and refuses `mongodb+srv://` URIs. `TestSeed` (integration) keeps the
+mock data in step with the schema; when a feature adds a collection or field, add it to `internal/seed` too. No email
+is sent, no Turnstile, no collector or observability, and `JWT_SECRET` is `PREVIEW_JWT_SECRET` (`preview`
+environment; else random per deploy), never production's. It also runs `check-configs.sh` under its own project.
+Closing the PR removes the stack, its volume and images. Never give a preview a production URI.
 
 `main` requires a code-owner review; the owner merges
 with `gh pr merge --admin` (use `gh api -X PATCH repos/fmolinar/arium/pulls/<n> -f base=main` to retarget a PR,
