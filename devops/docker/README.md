@@ -197,6 +197,44 @@ works locally: there's no bot check, and each email (link included) is written t
 Links in the emails point at `FRONTEND_URL`. The app's Content-Security-Policy (`arium/vite.config.js`) allows
 Turnstile's script and frame from `challenges.cloudflare.com`, which the sign-up and password pages load.
 
+## PR previews on the LAN
+
+Every pull request from a branch of this repo is tested and then deployed on the Mac by
+`.github/workflows/preview.yaml`, so it can be tried in a browser before it's merged:
+
+- **Where:** `http://<mac>.local:<4000 + PR number>` (e.g. `http://mac-server.local:4047` for #47), or the Mac's LAN IP
+  on the same port. The link is on the PR as the `preview` environment's deployment, and in the run's summary.
+- **What:** the PR merged into its base, built into `arium-preview-react:pr-<n>` and `arium-preview-backend:pr-<n>`,
+  run as Compose project `arium-pr-<n>` from `compose.preview.yaml`: app, backend and a mongo of its own. No
+  collector, Grafana or Prometheus; `check-configs.sh` still validates the observability configs.
+- **Data:** each deploy replaces the preview's mongo with a copy of production's database (every collection but
+  `user_tokens`). The backend never gets a production connection string, so whatever you do in the preview (sign
+  up, post, vote, edit as admin) changes only the copy, and the next push to the PR starts from a fresh copy.
+  Production accounts can sign in with their usual passwords; sessions don't carry over (different `JWT_SECRET`).
+- **Email:** never sent. Verification and reset links are in the backend's log:
+  `docker logs arium-pr-<n>-backend-1 2>&1 | grep "email not sent"`.
+- **Cleanup:** closing or merging the PR removes the stack, its volume and its images. If the runner was offline
+  then, remove it by hand: `docker compose -p arium-pr-<n> down -v`.
+
+One-time setup:
+
+1. **Read-only Atlas user.** In Atlas, **Database Access → Add new database user**, built-in role *Only read any
+   database*, or a custom role with `read` on `arium` only. Its connection string (no write access, so a mistake
+   can't modify production) goes in a secret `PREVIEW_SOURCE_MONGO_URI` of a GitHub environment named `preview`
+   (**Settings → Environments**; the first run creates it). The Mac's IP is already on the Atlas access list.
+2. Optional: `PREVIEW_JWT_SECRET` in the same environment (`openssl rand -hex 32`), so sessions survive a redeploy;
+   variables `PREVIEW_HOST` (if browsers reach the Mac by a name other than its Bonjour `.local` one),
+   `PREVIEW_PORT_BASE` (default 4000) and `PREVIEW_SOURCE_MONGO_DB` (default `arium`).
+3. **Keep forks off the runner.** The repo is public and the runner is the production machine. The workflow skips
+   PRs from forks, but a fork's PR can edit the workflow itself, so in **Settings → Actions → General → Approval
+   for running fork pull request workflows** choose *Require approval for all external contributors*, and don't
+   approve runs you haven't read.
+4. If LAN browsers can't connect, allow incoming connections for Docker in **System Settings → Network →
+   Firewall → Options**.
+
+Anyone on the LAN can open a preview, over plain HTTP, and it holds a copy of user data (names, emails, password
+hashes, forum posts). Use it on a network you trust.
+
 ## Caveats
 
 - Grafana's admin password defaults to `admin`. Grafana and Prometheus publish ports on 127.0.0.1 only, but the
