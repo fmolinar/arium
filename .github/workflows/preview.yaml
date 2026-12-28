@@ -1,0 +1,182 @@
+name: PR preview on the LAN
+
+# Every pull request gets its own copy of the app on the Mac, reachable from
+# browsers on the LAN at http://<mac>.local:<4000 + PR number>, built from the
+# PR merged into its base and serving mock data (backend/cmd/seed), reset on
+# every deploy. Each push redeploys it; closing the PR (merged or not) removes
+# it. Nothing in a preview connects to production. See
+# devops/docker/README.md, "PR previews on the LAN".
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+# One run per PR at a time; a new push (or closing the PR) cancels the last.
+concurrency:
+  group: preview-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  COMPOSE_PROJECT_NAME: arium-pr-${{ github.event.pull_request.number }}
+  PREVIEW_ID: pr-${{ github.event.pull_request.number }}
+
+jobs:
+  # Only PRs from branches of this repo run here: the runner is the machine
+  # that serves production. (Forks could still edit this file in their PR, so
+  # the repo setting that requires approval for outside contributors' workflows
+  # is what actually keeps them off it; see the README.)
+  test:
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/test.yaml
+
+  deploy:
+    needs: test
+    runs-on: [self-hosted, mac-server]
+    timeout-minutes: 20
+    environment:
+      name: preview
+      url: ${{ steps.address.outputs.url }}
+    defaults:
+      run:
+        working-directory: ./devops/docker
+    env:
+      COMPOSE_FILE: compose.preview.yaml
+      # Signs the preview's sessions; never production's JWT_SECRET. Unset,
+      # each deploy makes a random one (and signs everyone out).
+      JWT_SECRET: ${{ secrets.PREVIEW_JWT_SECRET }}
+
+    steps:
+      - name: Check out merged code
+        uses: actions/checkout@v4
+
+      - name: Use a Docker config without the Keychain helper
+        run: ${{ github.workspace }}/.github/scripts/docker-config-no-keychain.sh
+
+      - name: Pick a JWT secret
+        run: |
+          if [ -z "$JWT_SECRET" ]; then
+            secret="$(openssl rand -hex 32)"
+            echo "::add-mask::$secret"
+            echo "JWT_SECRET=$secret" >> "$GITHUB_ENV"
+          fi
+
+      # The port is 4000 + the PR number (PREVIEW_PORT_BASE changes the 4000).
+      # The hostname is the Mac's Bonjour name, e.g. mac-server.local, unless
+      # the PREVIEW_HOST variable names another (vite preview answers only
+      # hostnames it's told about; IP addresses always work).
+      - name: Work out the preview's address
+        id: address
+        env:
+          PREVIEW_HOST: ${{ vars.PREVIEW_HOST }}
+          PREVIEW_PORT_BASE: ${{ vars.PREVIEW_PORT_BASE || '4000' }}
+        run: |
+          port=$(( PREVIEW_PORT_BASE + PR_NUMBER % 1000 ))
+          host="${PREVIEW_HOST:-$(scutil --get LocalHostName 2>/dev/null || hostname -s).local}"
+          # Browsers send the Host header in lowercase, and vite's check is
+          # case-sensitive.
+          host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+          ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
+          {
+            echo "PREVIEW_PORT=$port"
+            echo "PREVIEW_HOSTS=$host"
+            echo "FRONTEND_URL=http://$host:$port"
+          } >> "$GITHUB_ENV"
+          echo "url=http://$host:$port" >> "$GITHUB_OUTPUT"
+          echo "ip_url=${ip:+http://$ip:$port}" >> "$GITHUB_OUTPUT"
+
+      # Same checks as the production deploy, under this PR's own project
+      # name and with compose.yaml, so a PR that breaks an observability config
+      # fails here instead of on main.
+      - name: Check observability configs
+        env:
+          COMPOSE_FILE: compose.yaml
+          COMPOSE_PROJECT_NAME: arium-pr-${{ github.event.pull_request.number }}-checks
+        run: |
+          trap 'docker compose down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+          ./check-configs.sh
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start Mongo
+        run: docker compose up -d --wait mongo
+
+      - name: Load mock data
+        run: docker compose run --rm seed
+
+      - name: Deploy preview
+        run: docker compose up -d --remove-orphans
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            if docker compose exec -T backend wget -qO- http://localhost:8080/health >/dev/null 2>&1 &&
+               curl -fsS -o /dev/null "http://localhost:$PREVIEW_PORT/" &&
+               curl -fsS -o /dev/null "http://localhost:$PREVIEW_PORT/api/v1/news?limit=1"; then
+              echo "Preview is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Preview didn't come up within 60s" >&2
+          docker compose ps
+          docker compose logs --tail=100 app backend
+          exit 1
+
+      - name: Summary
+        env:
+          URL: ${{ steps.address.outputs.url }}
+          IP_URL: ${{ steps.address.outputs.ip_url }}
+        run: |
+          docker compose ps
+          {
+            echo "### Preview of #$PR_NUMBER"
+            echo
+            echo "- On the LAN: <$URL>"
+            [ -n "$IP_URL" ] && echo "- By IP: <$IP_URL>"
+            echo
+            echo "Serving mock data, reset on every deploy. Sign in as \`admin@arium.test\` (admin), \`grace@arium.test\`, \`linus@arium.test\`, \`margaret@arium.test\` or \`nora@arium.test\` (unverified), password \`preview-password\`."
+            echo
+            echo "Emails are written to the backend log, not sent:"
+            echo
+            echo '```sh'
+            echo "docker logs -f $COMPOSE_PROJECT_NAME-backend-1"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove unused images
+        if: always()
+        run: docker image prune -f
+
+  # Removes the preview, its copy of the data and its images. Runs from the
+  # runner's temp directory with only the project name, so it doesn't depend
+  # on the (possibly unmergeable) PR's files.
+  teardown:
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, mac-server]
+    timeout-minutes: 5
+    steps:
+      - name: Check out scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+
+      - name: Use a Docker config without the Keychain helper
+        run: ${{ github.workspace }}/.github/scripts/docker-config-no-keychain.sh
+
+      - name: Remove the preview
+        run: |
+          cd "$RUNNER_TEMP"
+          docker compose -p "$COMPOSE_PROJECT_NAME" down -v --remove-orphans
+          docker compose -p "$COMPOSE_PROJECT_NAME-checks" down -v --remove-orphans
+          docker image rm "arium-preview-react:$PREVIEW_ID" "arium-preview-backend:$PREVIEW_ID" 2>/dev/null || true
+          echo "Removed the preview of #$PR_NUMBER"

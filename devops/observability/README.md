@@ -5,7 +5,7 @@ Configuration for the metrics, logs, traces and alerting stack that Docker Compo
 
 - **Metrics:** the Go API and the news collector expose OpenTelemetry metrics in the Prometheus format on port 9464.
   Prometheus scrapes them.
-- **Logs:** Alloy ships every `arium-*` container's stdout to Loki.
+- **Logs:** Alloy ships every `arium-*` container's stdout to Loki, except PR previews and CI's test database.
 - **Traces:** the API sends a trace of each request, including its MongoDB commands, to Tempo.
 - **Alerts:** Prometheus evaluates SLO and availability rules and sends alerts to Alertmanager.
 - **Grafana** reads all four, with logs and traces linked both ways.
@@ -65,7 +65,7 @@ lines.
 
 ## Logs
 
-Alloy discovers containers named `arium-*` through `docker-socket-proxy` and labels their lines with `container`
+Alloy discovers containers named `arium-*` (not `arium-pr-*` or `arium-ci-*`) through `docker-socket-proxy` and labels their lines with `container`
 and `compose_service`. The API's and the collector's JSON lines also get a `level` label (`INFO`, `WARN`, ...) and
 `trace_id` as structured metadata. Query them in Grafana's Explore with Loki, for example:
 

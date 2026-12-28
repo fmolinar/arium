@@ -13,50 +13,7 @@ concurrency:
 
 jobs:
   test:
-    # Same machine as deploy: the Mac that serves the site.
-    runs-on: [self-hosted, mac-server]
-    defaults:
-      run:
-        working-directory: ./backend
-    timeout-minutes: 10
-
-    steps:
-      - name: Check out merged code
-        uses: actions/checkout@v4
-
-      - name: Use a Docker config without the Keychain helper
-        run: ${{ github.workspace }}/.github/scripts/docker-config-no-keychain.sh
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: backend/go.mod
-
-      - name: Start MongoDB
-        run: |
-          docker rm -f arium-ci-mongo 2>/dev/null || true
-          docker run -d --rm --name arium-ci-mongo -p 27018:27017 mongo:latest
-
-      - name: Format check
-        run: test -z "$(gofmt -l .)"
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Build
-        run: go build ./...
-
-      - name: Unit tests
-        run: go test ./...
-
-      - name: Integration tests
-        run: go test -tags=integration ./tests/integration/...
-        env:
-          TEST_MONGO_URI: mongodb://localhost:27018
-
-      - name: Stop MongoDB
-        if: always()
-        run: docker rm -f arium-ci-mongo 2>/dev/null || true
+    uses: ./.github/workflows/test.yaml
 
   deploy:
     needs: test
@@ -107,18 +64,10 @@ jobs:
       - name: Build images
         run: docker compose build
 
-      # check config also checks the rule files it loads.
-      - name: Check Prometheus config
-        run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
-
-      - name: Test alert rules
-        run: docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/rules/tests/slo_test.yml
-
-      - name: Check Alertmanager, Loki and Alloy configs
-        run: |
-          docker compose run --rm --no-deps --entrypoint amtool alertmanager check-config /etc/alertmanager/alertmanager.yml
-          docker compose run --rm --no-deps loki -config.file=/etc/loki/loki.yaml -verify-config
-          docker compose run --rm --no-deps alloy fmt /etc/alloy/config.alloy > /dev/null
+      # Prometheus (and the rule files it loads), the alert rule tests,
+      # Alertmanager, Loki and Alloy. PR previews run the same script.
+      - name: Check observability configs
+        run: ./check-configs.sh
 
       - name: Deploy container
         run: docker compose up -d --remove-orphans

@@ -1,0 +1,97 @@
+# A pull request's preview stack, deployed on the LAN by
+# .github/workflows/preview.yaml. Always run it under its own project name
+# (docker compose -f compose.preview.yaml -p arium-pr-<n> ...), so previews
+# never share containers, networks, volumes or images with production
+# (compose.yaml) or with each other.
+#
+# Mock data: the backend talks only to this stack's own mongo, which the seed
+# service (backend/cmd/seed) wipes and refills with mock accounts, news and
+# forum posts on every deploy. Nothing connects to production.
+#
+# No email is sent (no RESEND_API_KEY: emails, links included, go to the
+# backend's log), there's no Turnstile check, no collector (the news is mock
+# data too), and no observability stack.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    logging: *default-logging
+    build:
+      context: ../..
+      dockerfile: devops/docker/Dockerfile
+    image: arium-preview-react:${PREVIEW_ID:?PREVIEW_ID must be set, e.g. pr-42}
+    restart: unless-stopped
+    # Every interface, so browsers on the LAN reach it at
+    # http://<this machine>:PREVIEW_PORT. It's the only published port.
+    ports:
+      - "${PREVIEW_PORT:?PREVIEW_PORT must be set}:4173"
+    environment:
+      - API_PROXY_TARGET=http://backend:8080
+      # Hostnames vite preview answers besides localhost, e.g. mac-server.local.
+      # IP addresses are always allowed.
+      - ALLOWED_HOSTS=${PREVIEW_HOSTS:-}
+    depends_on:
+      - backend
+
+  backend:
+    logging: *default-logging
+    build:
+      context: ../..
+      dockerfile: devops/docker/Dockerfile.backend
+    image: arium-preview-backend:${PREVIEW_ID:?PREVIEW_ID must be set, e.g. pr-42}
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      - ADDRESS=:8080
+      # Where the preview is opened; the CORS origin and the base of email links.
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:${PREVIEW_PORT}}
+      # This stack's mongo only, never production's.
+      - MONGO_URI=mongodb://mongo:27017
+      - MONGO_DB=${MONGO_DB:-arium}
+      # Not production's secret, so neither side accepts the other's tokens.
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
+      - LOG_LEVEL=${LOG_LEVEL:-debug}
+      # No metrics listener, no tracing, no Grafana/Prometheus (the admin page
+      # shows them as unavailable), no Turnstile, and emails are logged.
+      - METRICS_ADDRESS=
+      - OTEL_EXPORTER_OTLP_ENDPOINT=
+      - TURNSTILE_SITE_KEY=
+      - TURNSTILE_SECRET_KEY=
+      - RESEND_API_KEY=
+
+  # Holds the mock data. No published port: it has no authentication.
+  mongo:
+    image: mongo:latest
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping: 1}).ok"]
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+
+  # Drops the database and fills it with mock data (backend/cmd/seed). One-off,
+  # only started by name:
+  #   docker compose -f compose.preview.yaml -p arium-pr-<n> run --rm seed
+  # Sign in as admin@arium.test, grace@arium.test, ... with "preview-password".
+  seed:
+    image: arium-preview-backend:${PREVIEW_ID:?PREVIEW_ID must be set, e.g. pr-42}
+    profiles: [seed]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint: ["./seed", "-reset"]
+    environment:
+      - MONGO_URI=mongodb://mongo:27017
+      - MONGO_DB=${MONGO_DB:-arium}
+
+volumes:
+  mongo_data:

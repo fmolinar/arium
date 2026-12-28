@@ -8,7 +8,8 @@ RUN go mod download
 
 COPY backend/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/api ./cmd/api && \
-    CGO_ENABLED=0 GOOS=linux go build -o /out/admin ./cmd/admin
+    CGO_ENABLED=0 GOOS=linux go build -o /out/admin ./cmd/admin && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/seed ./cmd/seed
 
 # Runtime stage
 FROM alpine:3.22
@@ -20,6 +21,8 @@ WORKDIR /app
 COPY --from=builder /out/api ./api
 # Creates or promotes an admin: docker compose exec -it backend ./admin -email ...
 COPY --from=builder /out/admin ./admin
+# Mock data for PR previews (compose.preview.yaml); drops the database first.
+COPY --from=builder /out/seed ./seed
 
 USER app
 

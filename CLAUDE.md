@@ -26,6 +26,7 @@ go test ./... -run TestName                             # single unit test
 go test -tags=integration ./tests/integration/...        # integration tests, needs a reachable MongoDB
 
 go run ./cmd/admin -email you@example.com -name "Name"   # create or promote an admin (prompts for a password)
+go run ./cmd/seed -reset                                 # drop the local database and fill it with mock data
 
 go run ./cmd/collector -dry-run                          # news collector: fetch live sources, print NDJSON only
 go run ./cmd/collector                                   # run once, write to ./data (gitignored)
@@ -193,7 +194,7 @@ call chain rather than accessed as a global.
   emits `db_client_operation_duration_seconds` through the global meter provider. otelmongo has no tagged releases
   for driver v2, so it's pinned to the pseudo-version of the contrib release commit matching `otelhttp`.
   `server.New` and `database.Connect` take a tracer provider; tests pass `trace/noop`.
-- Logs: Alloy ships `arium-*` containers' stdout to Loki through `docker-socket-proxy` (read-only container
+- Logs: Alloy ships `arium-*` containers' stdout (except PR previews' `arium-pr-*` and CI's `arium-ci-*`) to Loki through `docker-socket-proxy` (read-only container
   and network endpoints; without `NETWORKS=1` discovery fails and no logs ship; on the internal `docker_api` network), labelled `container`, `compose_service` and `level`, with
   `trace_id` as structured metadata. Grafana's Loki and Tempo datasources link logs and traces both ways.
 - SLOs and alerts: `devops/observability/prometheus/rules/slo.rules.yml` (availability 99.5% non-5xx, latency 99%
@@ -277,15 +278,28 @@ GitHub-hosted runners, in the `aws` environment, with AWS credentials from OIDC 
 `vars.AWS_REGION`, `vars.TF_STATE_BUCKET`, `secrets.TF_VAR_MONGO_URI`). After an apply it invokes the function once
 and fails if that run fails.
 
-`.github/workflows/deploy-local.yaml` runs on push to `main` (self-hosted runner): `test` job spins up Mongo,
-runs `gofmt`, `go vet`, `go build`, unit tests, and integration tests against it; `deploy` job (gated on `test`
-passing) rebuilds, checks `prometheus.yml` and runs the alert rule tests with `promtool`, checks the Alertmanager, Loki
-and Alloy configs, redeploys the Docker Compose stack in place, then reloads the configs, which are bind-mounted, so
+`.github/workflows/deploy-local.yaml` runs on push to `main` (self-hosted runner): `test` job (the reusable
+`test.yaml`) spins up Mongo, runs `gofmt`, `go vet`, `go build`, unit tests, and integration tests against it; `deploy`
+job (gated on `test` passing) rebuilds, runs `devops/docker/check-configs.sh` (`promtool` config check and alert rule
+tests, Alertmanager, Loki and Alloy configs), redeploys the Docker Compose stack in place, then reloads the configs, which are bind-mounted, so
 compose doesn't recreate containers on a config-only change: `SIGHUP` to Prometheus once `/-/ready` answers (a SIGHUP
 during startup kills it, and as a manual stop that skips `restart: unless-stopped`), Alertmanager and Alloy, and a
 restart of Loki, Tempo and Grafana. There is no separate frontend CI job yet.
 
-The workflow runs only on pushes to `main`, so PRs get no CI. `main` requires a code-owner review; the owner merges
+`.github/workflows/preview.yaml` runs on every PR from a branch of this repo (forks are skipped): the same `test.yaml`,
+then deploys the PR (merged into its base) as its own Compose project `arium-pr-<n>` from
+`devops/docker/compose.preview.yaml` (app, backend, mongo only; images `arium-preview-*:pr-<n>`), published on all
+interfaces at port `4000 + n` so LAN browsers open `http://<mac>.local:<port>`. It uses mock data only and never
+connects to production: each deploy runs the `seed` service (`backend/cmd/seed`, built into the backend image), which
+drops the preview's own mongo and refills it through the feature services (`internal/seed`: accounts `*@arium.test`
+with password `preview-password`, articles linking to example.com, forum threads/replies/votes, a pinned post and a
+news discussion). `cmd/seed` needs `-reset` and refuses `mongodb+srv://` URIs. `TestSeed` (integration) keeps the
+mock data in step with the schema; when a feature adds a collection or field, add it to `internal/seed` too. No email
+is sent, no Turnstile, no collector or observability, and `JWT_SECRET` is `PREVIEW_JWT_SECRET` (`preview`
+environment; else random per deploy), never production's. It also runs `check-configs.sh` under its own project.
+Closing the PR removes the stack, its volume and images. Never give a preview a production URI.
+
+`main` requires a code-owner review; the owner merges
 with `gh pr merge --admin` (use `gh api -X PATCH repos/fmolinar/arium/pulls/<n> -f base=main` to retarget a PR,
 since `gh pr edit` fails on a classic-Projects GraphQL error). Both jobs run on the `mac-server` runner (a Mac
 with Docker Desktop), which serves `goarium.com` through a Cloudflare Tunnel shared with another project and run outside this stack,
@@ -312,5 +326,5 @@ Observability follow-ups: an Alertmanager notification integration, browser trac
 black-box probe of the public URL, Tempo's metrics generator, and replacing the collector's heartbeat-file
 healthcheck with `collector_last_success_timestamp_seconds`.
 
-Also open: frontend lint/build in CI, a post-deploy `/health` check in the deploy job, the planned
+Also open: frontend lint in CI (previews only build it), a post-deploy `/health` check in the deploy job, the planned
 `devops/jenkins/` work, and the rest of `devops/kubernetes/` (only the collector `CronJob` exists; see its README).

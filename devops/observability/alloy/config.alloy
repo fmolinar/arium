@@ -15,12 +15,21 @@ discovery.docker "containers" {
 }
 
 discovery.relabel "containers" {
-	targets = []
+	targets = discovery.docker.containers.targets
 
 	rule {
 		source_labels = ["__meta_docker_container_name"]
 		regex         = "/(arium-.*)"
 		action        = "keep"
+	}
+
+	// Not PR previews (arium-pr-<n>-*) or CI's test database (arium-ci-*): they
+	// run on the same host with the same service names, and previews log email
+	// links.
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/arium-(pr|ci)-.*"
+		action        = "drop"
 	}
 
 	rule {
@@ -37,10 +46,9 @@ discovery.relabel "containers" {
 }
 
 loki.source.docker "containers" {
-	host          = "tcp://docker-socket-proxy:2375"
-	targets       = discovery.docker.containers.targets
-	relabel_rules = discovery.relabel.containers.rules
-	forward_to    = [loki.process.json.receiver]
+	host       = "tcp://docker-socket-proxy:2375"
+	targets    = discovery.relabel.containers.output
+	forward_to = [loki.process.json.receiver]
 }
 
 // The API and the collector log JSON (see backend/internal/logging). Index the

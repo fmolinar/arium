@@ -71,7 +71,7 @@ Prometheus scrapes them every 15s, and Grafana reads Prometheus. Their configura
 are mounted read-only from [`devops/observability`](../observability). Both publish their ports on 127.0.0.1 only.
 
 The backend sends a trace of every request to Tempo, and Alloy ships the stdout of every `arium-*` container to
-Loki. Alloy reaches Docker only through `docker-socket-proxy`, which allows read-only requests about containers
+Loki, except PR previews (`arium-pr-*`) and CI's test database (`arium-ci-*`). Alloy reaches Docker only through `docker-socket-proxy`, which allows read-only requests about containers
 (list, inspect, logs) and networks, and refuses everything else. Alloy finds no containers if networks are refused. Prometheus evaluates the SLO and availability rules and sends alerts to
 Alertmanager. Loki and Tempo keep 14 days, Prometheus 30 (see the Privacy Policy before changing either).
 
@@ -196,6 +196,45 @@ works locally: there's no bot check, and each email (link included) is written t
 
 Links in the emails point at `FRONTEND_URL`. The app's Content-Security-Policy (`arium/vite.config.js`) allows
 Turnstile's script and frame from `challenges.cloudflare.com`, which the sign-up and password pages load.
+
+## PR previews on the LAN
+
+Every pull request from a branch of this repo is tested and then deployed on the Mac by
+`.github/workflows/preview.yaml`, so it can be tried in a browser before it's merged:
+
+- **Where:** `http://<mac>.local:<4000 + PR number>` (e.g. `http://mac-server.local:4047` for #47), or the Mac's LAN IP
+  on the same port. The link is on the PR as the `preview` environment's deployment, and in the run's summary.
+- **What:** the PR merged into its base, built into `arium-preview-react:pr-<n>` and `arium-preview-backend:pr-<n>`,
+  run as Compose project `arium-pr-<n>` from `compose.preview.yaml`: app, backend and a mongo of its own. No
+  collector, Grafana or Prometheus; `check-configs.sh` still validates the observability configs.
+- **Data:** mock data only, from `backend/cmd/seed`: accounts, a dozen news articles across every topic, and forum
+  threads with replies, votes, a pinned post and a news discussion. Each deploy drops the preview's database and
+  seeds it again, so whatever you do in the preview is gone on the next push. Nothing in a preview connects to
+  production. Sign in with password `preview-password` as `admin@arium.test` (admin), `grace@arium.test`,
+  `linus@arium.test`, `margaret@arium.test`, or `nora@arium.test` (unverified, so it sees the resend banner and
+  can't post).
+- **Email:** never sent. Verification and reset links are in the backend's log:
+  `docker logs arium-pr-<n>-backend-1 2>&1 | grep "email not sent"`.
+- **Cleanup:** closing or merging the PR removes the stack, its volume and its images. If the runner was offline
+  then, remove it by hand: `docker compose -p arium-pr-<n> down -v`.
+
+One-time setup:
+
+1. Optional: `PREVIEW_JWT_SECRET` in a GitHub environment named `preview` (`openssl rand -hex 32`; the first run
+   creates the environment), so sessions survive a redeploy; variables `PREVIEW_HOST` (if browsers reach the Mac by a
+   name other than its Bonjour `.local` one) and `PREVIEW_PORT_BASE` (default 4000).
+2. **Keep forks off the runner.** The repo is public and the runner is the production machine. The workflow skips
+   PRs from forks, but a fork's PR can edit the workflow itself, so in **Settings → Actions → General → Approval
+   for running fork pull request workflows** choose *Require approval for all external contributors*, and don't
+   approve runs you haven't read.
+3. If LAN browsers can't connect, allow incoming connections for Docker in **System Settings → Network →
+   Firewall → Options**.
+
+Anyone on the LAN can open a preview, over plain HTTP. It holds only mock data, but don't type a real password
+into it.
+
+To get the same mock data locally: `cd backend && go run ./cmd/seed -reset` (drops the `arium` database at
+`MONGO_URI` first, and refuses `mongodb+srv://` URIs).
 
 ## Caveats
 
