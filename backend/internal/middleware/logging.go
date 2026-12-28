@@ -94,6 +94,16 @@ func realIP(next http.Handler) http.Handler {
 	})
 }
 
+// trustedClientIP is the client address realIP resolves for r, for code that
+// runs outside it: CF-Connecting-IP when present, else the connection's address.
+func trustedClientIP(r *http.Request) string {
+	if ip := net.ParseIP(r.Header.Get("CF-Connecting-IP")); ip != nil {
+		return ip.String()
+	}
+
+	return clientIP(r)
+}
+
 // ClientIP is the client's address without the port, as Logging resolved it
 // (CF-Connecting-IP behind Cloudflare, else the connection's address).
 func ClientIP(r *http.Request) string {

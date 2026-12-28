@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/trace/noop"
 	"golang.org/x/term"
 
 	"github.com/fmolinar/arium/backend/internal/config"
@@ -52,7 +53,7 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	client, err := database.Connect(ctx, *mongoURI)
+	client, err := database.Connect(ctx, *mongoURI, noop.NewTracerProvider())
 	if err != nil {
 		return fmt.Errorf("connect to MongoDB: %w", err)
 	}
