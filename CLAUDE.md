@@ -64,8 +64,8 @@ docker compose up -d --build
 ```
 
 Runs `app` (React, host port 3000 → container 4173), `backend` (Go API, 127.0.0.1:8080), `mongo` (127.0.0.1:27017, no auth),
-`collector`, `prometheus` (127.0.0.1:9090), `alertmanager` (127.0.0.1:9093), `loki`, `tempo` (plus a one-shot
-`tempo-init` that chowns its volume), `alloy`, `docker-socket-proxy` and `grafana` (127.0.0.1:3001, anonymous viewers;
+`collector`, `prometheus` (127.0.0.1:9090), `alertmanager` (127.0.0.1:9093), `loki`, `tempo`,
+`alloy`, `docker-socket-proxy` and `grafana` (127.0.0.1:3001, anonymous viewers;
 edit as user `admin`, password `GRAFANA_ADMIN_PASSWORD`, default `admin`). From the internet Grafana and Prometheus are
 reached at their own hostnames on the Cloudflare Tunnel behind Cloudflare Access
 (`GRAFANA_PUBLIC_URL`/`PROMETHEUS_PUBLIC_URL`; setup in `devops/docker/README.md`), never through the app. Make a site
