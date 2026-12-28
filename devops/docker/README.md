@@ -42,8 +42,7 @@ flowchart LR
     end
 ```
 
-`docker-socket-proxy` sits on a second, internal network (`docker_api`) shared only with `alloy`, and `tempo-init`
-(not shown) runs once before `tempo` to make its volume writable.
+`docker-socket-proxy` sits on a second, internal network (`docker_api`) shared only with `alloy`.
 
 | Service | Image (Dockerfile) | Ports (host → container) | Storage | Restart |
 |---|---|---|---|---|
@@ -56,7 +55,6 @@ flowchart LR
 | `alertmanager` | `prom/alertmanager:v0.34.2` | 127.0.0.1:9093 → 9093 | `alertmanager_data` → `/alertmanager` | unless-stopped |
 | `loki` | `grafana/loki:3.7.9` | none | `loki_data` → `/loki` | unless-stopped |
 | `tempo` | `grafana/tempo:2.10.10` | none | `tempo_data` → `/var/tempo` | unless-stopped |
-| `tempo-init` | `grafana/tempo:2.10.10` | none | `tempo_data` → `/var/tempo` | runs once |
 | `alloy` | `grafana/alloy:v1.21.1` | none | `alloy_data` → `/var/lib/alloy/data` | unless-stopped |
 | `docker-socket-proxy` | `tecnativa/docker-socket-proxy:v0.5.0` | none | `/var/run/docker.sock` (read-only) | unless-stopped |
 
