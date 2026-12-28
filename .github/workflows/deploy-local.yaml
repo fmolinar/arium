@@ -72,16 +72,20 @@ jobs:
       - name: Deploy container
         run: docker compose up -d --remove-orphans
 
-      # prometheus.yml is bind-mounted, so compose doesn't recreate Prometheus
-      # when only that file changed. SIGHUP makes it reload the file. Wait for
-      # /-/ready first: a SIGHUP sent while a freshly recreated container is
-      # still starting kills it, and since that counts as a manual stop,
-      # restart: unless-stopped leaves it down.
-      - name: Reload Prometheus config
+      # The observability configs are bind-mounted, so compose doesn't recreate
+      # these containers when only a config changed. Restart them all instead of
+      # sending SIGHUP: checkout replaces a changed file with a new one, and a
+      # single-file mount keeps showing the running container the old one, so a
+      # reload would silently re-read the old config. A restart mounts the new
+      # file. Alloy resumes from its saved positions; a few seconds of metrics
+      # and spans may be lost.
+      - name: Restart observability services
+        run: docker compose restart prometheus alertmanager loki tempo alloy grafana
+
+      - name: Wait for Prometheus
         run: |
           for i in $(seq 1 30); do
             if docker compose exec -T prometheus wget -qO- http://localhost:9090/-/ready >/dev/null 2>&1; then
-              docker compose kill -s SIGHUP prometheus
               exit 0
             fi
             sleep 2
@@ -90,14 +94,16 @@ jobs:
           docker compose logs --tail=50 prometheus
           exit 1
 
-      # The observability configs are bind-mounted too. Alertmanager and Alloy
-      # reload on SIGHUP; Loki, Tempo and Grafana's datasources can't, so those
-      # are restarted (Alloy retries pushes meanwhile, and a few seconds of
-      # spans may be dropped).
-      - name: Reload observability configs
+      # Fails if a container still sees a config other than the deployed one.
+      - name: Check the running configs
         run: |
-          docker compose kill -s SIGHUP alertmanager alloy
-          docker compose restart loki tempo grafana
+          check() {
+            docker compose exec -T "$1" cat "$3" | cmp - "../observability/$2" ||
+              { echo "$1 is running an old $2" >&2; exit 1; }
+          }
+          check prometheus prometheus/prometheus.yml /etc/prometheus/prometheus.yml
+          check alertmanager alertmanager/alertmanager.yml /etc/alertmanager/alertmanager.yml
+          check alloy alloy/config.alloy /etc/alloy/config.alloy
 
       - name: Display deployment status
         run: |

@@ -281,10 +281,10 @@ and fails if that run fails.
 `.github/workflows/deploy-local.yaml` runs on push to `main` (self-hosted runner): `test` job (the reusable
 `test.yaml`) spins up Mongo, runs `gofmt`, `go vet`, `go build`, unit tests, and integration tests against it; `deploy`
 job (gated on `test` passing) rebuilds, runs `devops/docker/check-configs.sh` (`promtool` config check and alert rule
-tests, Alertmanager, Loki and Alloy configs), redeploys the Docker Compose stack in place, then reloads the configs, which are bind-mounted, so
-compose doesn't recreate containers on a config-only change: `SIGHUP` to Prometheus once `/-/ready` answers (a SIGHUP
-during startup kills it, and as a manual stop that skips `restart: unless-stopped`), Alertmanager and Alloy, and a
-restart of Loki, Tempo and Grafana. There is no separate frontend CI job yet.
+tests, Alertmanager, Loki and Alloy configs), redeploys the Docker Compose stack in place, then restarts the
+observability services, whose configs are bind-mounted, so compose doesn't recreate them on a config-only change. Don't
+switch that to `SIGHUP`: checkout replaces changed files, and a single-file mount keeps the old one until the container
+restarts, so a reload silently re-reads the old config. It then checks that the running configs match. There is no separate frontend CI job yet.
 
 `.github/workflows/preview.yaml` runs on every PR from a branch of this repo (forks are skipped): the same `test.yaml`,
 then deploys the PR (merged into its base) as its own Compose project `arium-pr-<n>` from
