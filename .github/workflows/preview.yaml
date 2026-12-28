@@ -78,6 +78,9 @@ jobs:
         run: |
           port=$(( PREVIEW_PORT_BASE + PR_NUMBER % 1000 ))
           host="${PREVIEW_HOST:-$(scutil --get LocalHostName 2>/dev/null || hostname -s).local}"
+          # Browsers send the Host header in lowercase, and vite's check is
+          # case-sensitive.
+          host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
           ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
           {
             echo "PREVIEW_PORT=$port"

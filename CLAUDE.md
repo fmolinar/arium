@@ -194,7 +194,7 @@ call chain rather than accessed as a global.
   emits `db_client_operation_duration_seconds` through the global meter provider. otelmongo has no tagged releases
   for driver v2, so it's pinned to the pseudo-version of the contrib release commit matching `otelhttp`.
   `server.New` and `database.Connect` take a tracer provider; tests pass `trace/noop`.
-- Logs: Alloy ships `arium-*` containers' stdout to Loki through `docker-socket-proxy` (read-only container
+- Logs: Alloy ships `arium-*` containers' stdout (except PR previews' `arium-pr-*` and CI's `arium-ci-*`) to Loki through `docker-socket-proxy` (read-only container
   and network endpoints; without `NETWORKS=1` discovery fails and no logs ship; on the internal `docker_api` network), labelled `container`, `compose_service` and `level`, with
   `trace_id` as structured metadata. Grafana's Loki and Tempo datasources link logs and traces both ways.
 - SLOs and alerts: `devops/observability/prometheus/rules/slo.rules.yml` (availability 99.5% non-5xx, latency 99%

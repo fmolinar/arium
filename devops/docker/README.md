@@ -71,7 +71,7 @@ Prometheus scrapes them every 15s, and Grafana reads Prometheus. Their configura
 are mounted read-only from [`devops/observability`](../observability). Both publish their ports on 127.0.0.1 only.
 
 The backend sends a trace of every request to Tempo, and Alloy ships the stdout of every `arium-*` container to
-Loki. Alloy reaches Docker only through `docker-socket-proxy`, which allows read-only requests about containers
+Loki, except PR previews (`arium-pr-*`) and CI's test database (`arium-ci-*`). Alloy reaches Docker only through `docker-socket-proxy`, which allows read-only requests about containers
 (list, inspect, logs) and networks, and refuses everything else. Alloy finds no containers if networks are refused. Prometheus evaluates the SLO and availability rules and sends alerts to
 Alertmanager. Loki and Tempo keep 14 days, Prometheus 30 (see the Privacy Policy before changing either).
 
