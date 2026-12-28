@@ -138,19 +138,20 @@ described in [`alertmanager.yml`](alertmanager/alertmanager.yml), keeping its se
 - **Dashboards:** Grafana reloads the JSON files every 30s, and UI edits can't be saved over provisioned
   dashboards. Build a change in the UI, export it with *Share → Export → Save to file*, and replace the file here.
   Keep the datasource uids (`prometheus`, `loki`).
-- **Prometheus and rules:** from `devops/docker`, check and test them, then reload:
+- **Prometheus and rules:** from `devops/docker`, check and test them, then restart:
 
   ```sh
   docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
   docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/rules/tests/slo_test.yml
-  docker compose kill -s SIGHUP prometheus
+  docker compose restart prometheus
   ```
 
   Changing a rule's labels or annotations means updating `slo_test.yml` too, since the tests match them exactly.
-- **Alertmanager and Alloy** reload on `SIGHUP`. **Loki and Tempo** need `docker compose restart loki tempo`, and
-  datasource changes need `docker compose restart grafana`.
+- **Alertmanager, Alloy, Loki, Tempo and Grafana's datasources:** `docker compose restart <service>`. Don't use
+  `SIGHUP`: Git and many editors save by replacing the file, and a single-file mount keeps showing the container the
+  old one until it restarts.
 
-The deploy job runs all of these checks before deploying, and reloads or restarts each service afterwards.
+The deploy job runs all of these checks before deploying, and restarts each service afterwards.
 
 ## Not here yet
 

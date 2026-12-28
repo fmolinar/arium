@@ -9,8 +9,8 @@
 #       discord_configs:
 #         - webhook_url_file: /etc/alertmanager/secrets/discord-webhook
 #
-# Check changes with `amtool check-config`, then reload with
-# `docker compose kill -s SIGHUP alertmanager` (the deploy job does both).
+# Check changes with `amtool check-config`, then run
+# `docker compose restart alertmanager` (the deploy job does both).
 route:
   receiver: default
   group_by: [alertname, slo]

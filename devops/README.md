@@ -41,7 +41,7 @@ flowchart LR
 
     subgraph deploy ["job: deploy (15 min limit)"]
         direction TB
-        verify["docker / compose versions"] --> images["docker compose build"] --> promtool["promtool check config<br/>+ test rules"] --> checks["amtool, loki, alloy<br/>config checks"] --> up["docker compose up -d<br/>--remove-orphans"] --> reload["SIGHUP prometheus,<br/>alertmanager, alloy"] --> restart["restart loki,<br/>tempo, grafana"] --> status["compose ps +<br/>recent logs"] --> prune["docker image prune"]
+        verify["docker / compose versions"] --> images["docker compose build"] --> promtool["promtool check config<br/>+ test rules"] --> checks["amtool, loki, alloy<br/>config checks"] --> up["docker compose up -d<br/>--remove-orphans"] --> restart["restart the<br/>observability services"] --> verify2["running configs<br/>match"] --> status["compose ps +<br/>recent logs"] --> prune["docker image prune"]
     end
 
     deploy --> stack[("running stack:<br/>app · backend · mongo · collector<br/>prometheus · alertmanager · loki · tempo · alloy · grafana")]
@@ -52,8 +52,8 @@ flowchart LR
 - **Deploying means replacing in place:** `compose up -d` recreates only containers whose image or configuration
   changed. Named volumes (`mongo_data`, `collector_data`, and one per observability service) survive redeploys.
   The observability services read their config from bind mounts, so `compose up` doesn't recreate them when only
-  those files change. The deploy job therefore sends `SIGHUP` to Prometheus (config and rules), Alertmanager and
-  Alloy, and restarts Loki, Tempo and Grafana, which can't reload. Grafana also reloads dashboards from disk every
+  those files change. The deploy job therefore restarts them. `SIGHUP` isn't enough: checkout replaces a changed
+  file, and a single-file mount keeps showing the old one until the container restarts. Grafana also reloads dashboards from disk every
   30s.
 - **Config checks before deploying:** `promtool check config` and `promtool test rules` (the SLO alert unit
   tests), `amtool check-config`, `loki -verify-config` and `alloy fmt`. A failure stops the deploy before
